@@ -14,6 +14,8 @@ from datetime import datetime, timedelta
 STATUS_MIN = 2          # detection snapshot cadence, in simulated minutes
 SUGGEST_MIN = 15        # employee-chat suggestions cadence, in simulated minutes
 WINDOW = 15             # detection window, in minutes
+OUTAGE_RATE = 3.0       # extra calls per simulated minute during a simulated outage
+OUTAGE_BURST = 10       # calls that arrive the moment an outage starts, so the demo reacts at once
 
 REGIONS = {"Toronto": 1.3, "Vancouver": 0.8, "Montreal": 0.9, "Calgary": 0.55, "Ottawa": 0.6, "Halifax": 0.35}
 
@@ -96,7 +98,8 @@ class Simulator:
             self.levels = {r: 0 for r in REGIONS}
             self.alerts = deque(maxlen=60)
             self.rare_alerted = {}
-            self.banners = {}             # region -> category the incident manager approved a chat banner for
+            self.banners = {}             # kept for compatibility; notices are automatic in the demo
+            self.incidents = {}           # region -> simulated outage: category, ongoing/resolved, times
             self.suggest_cache = {}
             self.snap = None
             self._warm = True
@@ -134,7 +137,7 @@ class Simulator:
                     n = poisson(rate * share)
                     extra = 0
                     if self.outage and self.outage["region"] == r and self.outage["cat"] == c:
-                        extra = poisson(2.2 * min(1, (self.minute - self.outage["start"]) / 6))
+                        extra = poisson(OUTAGE_RATE)
                     for _ in range(n):
                         self.add_call(r, c, random.choice(phr))
                     for _ in range(extra):
@@ -165,7 +168,7 @@ class Simulator:
         lead = cats[0]
         return {"region": r, "level": lead["level"], "total": sum(x["obs"] for x in cats), "exp": round(rate * n, 1),
                 "lead": lead["c"], "cats": [x for x in cats if x["obs"] or x["exp"] >= 0.3], "trend": trend,
-                "trendExp": round(rate * 5, 2), "banner": r in self.banners}
+                "trendExp": round(rate * 5, 2), "banner": r in self.banners, "incident": self.incidents.get(r)}
 
     def _alert(self, kind, title, body, region):
         self.alerts.appendleft({"kind": kind, "title": title, "body": body, "region": region, "time": self.clock()})
@@ -224,9 +227,19 @@ class Simulator:
     def control(self, action, region=None, category=None, speed=None):
         with self.lock:
             if action == "start_outage" and region in REGIONS and category in CATS:
+                if self.outage:                                   # only one simulated outage at a time
+                    self._end_outage()
                 self.outage = {"region": region, "cat": category, "start": self.minute}
+                self.incidents[region] = {"cat": category, "status": "ongoing", "started": self.clock(), "ended": None}
+                phr = CATS[category][1] or [category]
+                for i in range(OUTAGE_BURST):                     # the first wave of calls hits at once
+                    self.add_call(region, category, phr[min(i % 3, len(phr) - 1)], outage=True)
+                self.suggest_cache.pop(region, None)
+                self._alert("lvl1", f"Outage simulation started: {category} in {region}",
+                            "Calls from this office are rising. Employees there now see a known-issue notice.", region)
+                self.snapshot()
             elif action == "stop_outage":
-                self.outage = None
+                self._end_outage()
             elif action == "pause":
                 self.running = False
             elif action == "resume":
@@ -247,6 +260,19 @@ class Simulator:
                 self.suggest_cache.pop(region, None)
                 if self.snap:
                     self.snap["regions"][region]["banner"] = False
+
+    def _end_outage(self):
+        if not self.outage:
+            return
+        r, c = self.outage["region"], self.outage["cat"]
+        self.outage = None
+        if r in self.incidents:
+            self.incidents[r].update(status="resolved", ended=self.clock())
+        self.suggest_cache.pop(r, None)
+        self._alert("ok", f"Outage ended: {c} in {r}",
+                    "Marked resolved. Employees there now see a resolved notice until reset. "
+                    "Call volume returns to normal over the next 15 minutes.", r)
+        self.snapshot()
 
     # ---------------------------------------------------------------- background loop
     def run_forever(self):

@@ -6,3 +6,4 @@ langchain-core
 docx2txt
 fastapi
 uvicorn
+flashrank

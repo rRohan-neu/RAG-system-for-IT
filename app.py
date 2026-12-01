@@ -20,7 +20,8 @@ from pydantic import BaseModel
 import rag_pipeline as rag
 from simulator import CATS, KB_CATEGORY, SUGGEST_MIN, sim
 
-MODEL_ID = "incident-kb"
+MODEL_ID = "incident-kb"                    # kept for older Open WebUI settings (agent style)
+MODELS = {"incident-kb-agent": "agent", "incident-kb-employee": "employee", MODEL_ID: "agent"}
 
 
 @asynccontextmanager
@@ -55,8 +56,8 @@ def suggest(t: TicketText):
     """Top KB articles for what the agent has typed so far. Fast: retrieval only, no LLM."""
     matches = safe_search(ticket_query(t), top=3)
     confident = [m for m in matches if m["confident"]]
-    return {"matches": confident, "best_unconfident": None if confident else (matches[0] if matches else None),
-            "threshold": rag.MIN_SIMILARITY}
+    possible = None if confident else (matches[0] if matches else None)
+    return {"matches": confident, "possible": possible, "best_unconfident": possible}
 
 
 @app.get("/kb/{kb_id}")
@@ -67,10 +68,21 @@ def kb_article(kb_id: str):
     return a
 
 
+@app.get("/api/kb/{kb_id}/easy-steps")
+def kb_easy_steps(kb_id: str):
+    """Plain-language steps for employees, written by the local LLM (cached per article)."""
+    if not rag.get_article(kb_id):
+        raise HTTPException(404, f"{kb_id} not found")
+    try:
+        return {"kb": kb_id, "steps": rag.easy_steps(kb_id)}
+    except Exception as e:                       # usually Ollama not running or the model not pulled
+        raise HTTPException(503, f"Couldn't write simple steps: {e}")
+
+
 @app.post("/answer")
 def answer(t: TicketText):
-    """AI-written steps grounded in the matching articles, for the 'Summarize the fix' button."""
-    text, matches = rag.answer(ticket_query(t))
+    """AI-written steps for the agent, grounded in the matching articles ('Summarize the fix' button)."""
+    text, matches = rag.answer(ticket_query(t), audience="agent")
     return {"answer": text, "sources": [m["kb"] for m in matches]}
 
 
@@ -86,7 +98,7 @@ def safe_search(text, top=3):
 def employee_view(match):
     """What an employee may see: the article title and its approved workarounds (not agent-only steps)."""
     a = rag.get_article(match["kb"]) or {"sections": {}}
-    return {"kb": match["kb"], "title": match["title"], "similarity": match["similarity"],
+    return {"kb": match["kb"], "title": match["title"], "score": match["score"],
             "workarounds": a["sections"].get("Workarounds if the steps do not work", [])}
 
 
@@ -122,26 +134,41 @@ class ChatIn(BaseModel):
 
 @app.get("/api/regions/{region}/chat-suggestions")
 def chat_suggestions(region: str):
-    """Top questions in the region and matching KB workarounds. Refreshed every 15 simulated minutes,
-    or right away when the region's status, lead topic or approved banner changes."""
+    """What employees in an office see: a known-issue or resolved notice, top questions, and KB workarounds.
+    Refreshed every 15 simulated minutes, or right away when the office's status or outage changes."""
     snap = sim.snap["regions"].get(region)
     if snap is None:
         raise HTTPException(404, f"Unknown region {region}")
-    banner_cat = sim.banners.get(region)
-    key = (snap["level"], snap["lead"], banner_cat)
+    inc = sim.incidents.get(region)
+    key = (snap["level"], snap["lead"], inc and inc["status"])
     cached = sim.suggest_cache.get(region)
     fresh = cached and sim.minute - cached["at"] < SUGGEST_MIN
     if fresh and cached["key"] == key:
         return cached["payload"]
 
-    focus = snap["lead"] if snap["level"] > 0 else max(snap["cats"], key=lambda x: x["obs"])["c"] if snap["cats"] else None
-    questions = [q["text"] for q in sim.top_questions(region, focus if snap["level"] > 0 else None)]
-    query = " ".join([q for q in questions][:3]) or " ".join(CATS.get(focus, (0, []))[1])
+    # A simulated outage (ongoing or resolved) decides the topic; otherwise the busiest or spiking topic does.
+    if inc:
+        focus = inc["cat"]
+    elif snap["level"] > 0:
+        focus = snap["lead"]
+    else:
+        focus = max(snap["cats"], key=lambda x: x["obs"])["c"] if snap["cats"] else None
+    questions = [q["text"] for q in sim.top_questions(region, focus if (inc or snap["level"] > 0) else None)]
+    on_topic = [q for q in questions if q in CATS.get(focus, (0, []))[1]]
+    query = " ".join(CATS.get(focus, (0, []))[1] + on_topic) or " ".join(questions)
     fixes = [employee_view(m) for m in safe_search(query, top=3) if m["confident"]] if query else []
+
+    notice = None
+    if inc and inc["status"] == "ongoing":
+        notice = {"status": "ongoing", "text": f"Known issue: {inc['cat']} problems in {region} since {inc['started']}. "
+                  "The IT team is working on it, so you may not need to wait for an agent. Try the steps below first."}
+    elif inc:
+        notice = {"status": "resolved", "text": f"Resolved: the {inc['cat']} problem in {region} was fixed at {inc['ended']}. "
+                  "If you're still affected, close and reopen the app or restart your device, then try the steps below. "
+                  "Contact IT if it continues."}
     payload = {"asOf": sim.clock(), "next": sim.clock(sim.minute + SUGGEST_MIN), "early": bool(fresh),
-               "level": snap["level"], "focus": focus, "questions": questions, "fixes": fixes,
-               "banner": (f"We’re aware of {banner_cat} problems in {region}. The team is working on it, "
-                          "so you may not need to wait for an agent. These steps have helped others.") if banner_cat else None}
+               "level": snap["level"], "focus": focus, "questions": questions, "fixes": fixes, "notice": notice,
+               "banner": notice["text"] if notice else None}
     sim.suggest_cache[region] = {"at": sim.minute, "key": key, "payload": payload}
     return payload
 
@@ -154,7 +181,8 @@ def chat_message(c: ChatIn):
 
 @app.post("/api/chat/explain")
 def chat_explain(c: ChatIn):
-    text, matches = rag.answer(c.message)
+    """Plain-language steps for an employee. The audience is set here by the server, not by the browser."""
+    text, matches = rag.answer(c.message, audience="employee")
     return {"answer": text, "sources": [m["kb"] for m in matches]}
 
 
@@ -180,7 +208,8 @@ def contact(c: ContactIn):
 # ---------------------------------------------------------------- Open WebUI (OpenAI-compatible)
 @app.get("/v1/models")
 def models():
-    return {"object": "list", "data": [{"id": MODEL_ID, "object": "model", "created": 0, "owned_by": "local"}]}
+    return {"object": "list", "data": [{"id": m, "object": "model", "created": 0, "owned_by": "local"}
+                                       for m in ("incident-kb-agent", "incident-kb-employee")]}
 
 
 class ChatRequest(BaseModel):
@@ -209,6 +238,7 @@ def chat(req: ChatRequest):
     # Open WebUI sends its own housekeeping prompts (chat titles, tags, follow-ups).
     # Answer those with the plain model, without searching the KB.
     housekeeping = question.lstrip().startswith("### Task:")
+    audience = MODELS.get(req.model, "agent")
     cid = "chatcmpl-" + uuid.uuid4().hex[:12]
 
     if req.stream:
@@ -217,7 +247,7 @@ def chat(req: ChatRequest):
                 for piece in rag.get_llm().stream(question):
                     yield _chunk(cid, piece.content)
             else:
-                for piece in rag.stream_answer(question):
+                for piece in rag.stream_answer(question, audience):
                     yield _chunk(cid, piece)
             yield _chunk(cid, finish="stop")
             yield "data: [DONE]\n\n"
@@ -226,7 +256,7 @@ def chat(req: ChatRequest):
     if housekeeping:
         text = rag.get_llm().invoke(question).content
     else:
-        text, matches = rag.answer(question)
+        text, matches = rag.answer(question, audience)
         if matches:
             text += "\n\nSources: " + ", ".join(f"{m['kb']} {m['title']}" for m in matches)
     return {"id": cid, "object": "chat.completion", "created": int(time.time()), "model": MODEL_ID,

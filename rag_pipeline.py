@@ -2,12 +2,17 @@
 
     python rag_pipeline.py --build                         # index the KB articles in Documents/
     python rag_pipeline.py --query "vpn drops after mfa"   # show the best-matching articles
-    python rag_pipeline.py --ask "vpn drops after mfa"     # cited answer from the local LLM
+    python rag_pipeline.py --ask "vpn drops after mfa"     # cited answer for an agent
+    python rag_pipeline.py --ask "vpn drops after mfa" --audience employee
+
+Search is hybrid: vector similarity (Chroma) + keyword search (BM25), merged with
+Reciprocal Rank Fusion, then reranked by a small cross-encoder (FlashRank) if installed.
 
 app.py imports search_articles(), answer() and get_article() from here.
 """
 import argparse
 import json
+import math
 import re
 import shutil
 from pathlib import Path
@@ -20,9 +25,15 @@ COLLECTION = "incident_kb"
 EMBED_MODEL = "nomic-embed-text"
 CHAT_MODEL = "llama3.2:3b"
 
-# Below this similarity (0 to 1) we say "no KB article covers this" instead of guessing.
-# Tune it with test questions that have no article (see SETUP.md).
-MIN_SIMILARITY = 0.55
+# When is a match good enough to show? (Tune with test questions; see SETUP.md.)
+MIN_RERANK = 0.30        # with the reranker installed: its relevance score, 0 to 1
+MIN_SIMILARITY = 0.55    # without the reranker: vector similarity, 0 to 1
+# An exact error code from the question found in an article (e.g. 0xC0000234) also counts as confident.
+
+FETCH_CHUNKS = 20        # chunks taken from each of vector and keyword search
+RERANK_CANDIDATES = 8    # articles sent to the reranker
+RRF_K = 60               # standard Reciprocal Rank Fusion constant
+RERANK_MODEL = "ms-marco-MiniLM-L-12-v2"
 
 SECTIONS = ["Error messages", "Why this happens and why it comes back", "Team responsible",
             "Steps to resolve", "Workarounds if the steps do not work"]
@@ -126,12 +137,16 @@ def build_index():
                           persist_directory=str(PERSIST_DIR),
                           collection_metadata={"hnsw:space": "cosine"})
     ARTICLES_FILE.write_text(json.dumps(articles, indent=1), encoding="utf-8")
+    if EASY_STEPS_FILE.exists():
+        EASY_STEPS_FILE.unlink()          # articles may have changed, so employee steps are rewritten
     print(f"Saved vector store to {PERSIST_DIR} and article text to {ARTICLES_FILE.name}")
 
 
-# ---------------------------------------------------------------- search and answer
+# ---------------------------------------------------------------- search: vector + keyword + rerank
 _store = None
 _articles = None
+_bm25 = None
+_ranker = None
 
 
 def _get_store():
@@ -148,37 +163,248 @@ def get_article(kb_id):
     return _articles.get(kb_id)
 
 
-def search_articles(text, top=3, fetch=12):
-    """Best-matching articles (not chunks) for a piece of text, best first."""
+STOPWORDS = set("a an the to of and or in on for is it my i me can cant cannot not no with from at be was are this "
+                "that when after does do get got keeps keep but by as".split())
+
+
+def tokenize(text):
+    """Lowercase words, keeping codes like 0xc0000234 or vpn-err-201 whole AND as their parts."""
+    out = []
+    for tok in re.findall(r"[a-z0-9]+(?:[-_.:][a-z0-9]+)*", (text or "").lower()):
+        if tok in STOPWORDS:
+            continue
+        out.append(tok)
+        parts = [p for p in re.split(r"[-_.:]", tok) if p and p not in STOPWORDS]
+        if len(parts) > 1:
+            out.extend(parts)
+    return out
+
+
+def code_tokens(text):
+    """Error-code-looking strings in a question: 0xC0000234, VPN-ERR-201, MFA_PROMPT_LOOP, NXDOMAIN, 4740."""
+    found = re.findall(r"\b[A-Za-z0-9]+(?:[-_:][A-Za-z0-9]+)+\b|\b0x[0-9A-Fa-f]+\b|\b[A-Z]{6,}\b|\b\d{3,}\b", text or "")
+    return {t.lower() for t in found if any(c.isdigit() for c in t) or "_" in t or t.isupper()}
+
+
+class BM25:
+    """Okapi BM25 over the chunks already stored in Chroma (no extra package, no rebuild)."""
+
+    def __init__(self, docs, metas, k1=1.5, b=0.75):
+        self.metas, self.texts = metas, docs
+        self.toks = [tokenize(d) for d in docs]
+        self.k1, self.b = k1, b
+        self.avgdl = sum(len(t) for t in self.toks) / max(len(self.toks), 1)
+        self.tf = [{} for _ in self.toks]
+        df = {}
+        for i, toks in enumerate(self.toks):
+            for t in toks:
+                self.tf[i][t] = self.tf[i].get(t, 0) + 1
+            for t in set(toks):
+                df[t] = df.get(t, 0) + 1
+        n = len(self.toks)
+        self.idf = {t: math.log(1 + (n - f + 0.5) / (f + 0.5)) for t, f in df.items()}
+
+    def search(self, query, k):
+        q = tokenize(query)
+        scores = []
+        for i, tf in enumerate(self.tf):
+            dl, s = len(self.toks[i]), 0.0
+            for t in q:
+                if t in tf:
+                    f = tf[t]
+                    s += self.idf[t] * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * dl / self.avgdl))
+            if s > 0:
+                scores.append((i, s))
+        scores.sort(key=lambda x: x[1], reverse=True)
+        return scores[:k]
+
+
+def _get_bm25():
+    global _bm25
+    if _bm25 is None:
+        data = _get_store().get(include=["documents", "metadatas"])
+        _bm25 = BM25(data["documents"], data["metadatas"])
+    return _bm25
+
+
+def _get_ranker():
+    """FlashRank cross-encoder (about 35 MB, downloaded once). Returns None if not installed."""
+    global _ranker
+    if _ranker is None:
+        try:
+            from flashrank import Ranker
+            _ranker = Ranker(model_name=RERANK_MODEL, cache_dir=str(BASE_DIR / ".rerank_cache"))
+        except Exception as e:                                   # missing package or no download yet
+            print(f"[rag] Reranker unavailable ({e}); using hybrid search without reranking.")
+            _ranker = False
+    return _ranker or None
+
+
+def active_threshold():
+    return MIN_RERANK if _get_ranker() else MIN_SIMILARITY
+
+
+def _rerank_passage(kb, fallback):
+    a = get_article(kb)
+    if not a:
+        return fallback
+    s = a["sections"]
+    return (f"{a['meta']['Title']}. Error messages: {'; '.join(s['Error messages'])}. "
+            f"{' '.join(s['Why this happens and why it comes back'])}")[:1500]
+
+
+def search_articles(text, top=3):
+    """Best-matching articles (not chunks), best first, with every signal used to rank them."""
     if not text or len(text.strip()) < 3:
         return []
-    best = {}
-    for doc, dist in _get_store().similarity_search_with_score(text, k=fetch):
-        kb = doc.metadata["kb_article"]
-        sim = max(0.0, 1.0 - dist)                       # cosine distance -> similarity
-        if kb not in best or sim > best[kb]["similarity"]:
-            best[kb] = {"kb": kb, "title": doc.metadata["title"], "owning_team": doc.metadata.get("owning_team", ""),
-                        "similarity": round(sim, 3), "snippet": doc.page_content}
-    ranked = sorted(best.values(), key=lambda r: r["similarity"], reverse=True)[:top]
-    for r in ranked:
-        r["confident"] = r["similarity"] >= MIN_SIMILARITY
-    return ranked
+    found = {}
+
+    def note(kb, meta, snippet):
+        return found.setdefault(kb, {"kb": kb, "title": meta.get("title", kb), "owning_team": meta.get("owning_team", ""),
+                                     "similarity": 0.0, "keyword": 0.0, "rrf": 0.0, "rerank": None, "snippet": snippet})
+
+    # 1. Vector similarity: rank articles by their best chunk
+    rank = 0
+    for doc, dist in _get_store().similarity_search_with_score(text, k=FETCH_CHUNKS):
+        r = note(doc.metadata["kb_article"], doc.metadata, doc.page_content)
+        sim = max(0.0, 1.0 - dist)
+        if r.get("_vrank") is None:
+            rank += 1
+            r["_vrank"] = rank
+        r["similarity"] = max(r["similarity"], round(sim, 3))
+
+    # 2. Keyword search (BM25): exact terms, product names, error codes
+    bm, rank = _get_bm25(), 0
+    for i, score in bm.search(text, FETCH_CHUNKS):
+        meta = bm.metas[i]
+        r = note(meta["kb_article"], meta, bm.texts[i])
+        if r.get("_krank") is None:
+            rank += 1
+            r["_krank"] = rank
+        r["keyword"] = max(r["keyword"], round(score, 2))
+
+    # 3. Reciprocal Rank Fusion: articles high on either list rise; high on both rise most
+    for r in found.values():
+        r["rrf"] = sum(1.0 / (RRF_K + r[k]) for k in ("_vrank", "_krank") if r.get(k))
+    cands = sorted(found.values(), key=lambda r: r["rrf"], reverse=True)[:RERANK_CANDIDATES]
+
+    # 4. Rerank the candidates with a cross-encoder that reads question and article together
+    ranker = _get_ranker()
+    if ranker and cands:
+        from flashrank import RerankRequest
+        passages = [{"id": r["kb"], "text": _rerank_passage(r["kb"], r["snippet"])} for r in cands]
+        for res in ranker.rerank(RerankRequest(query=text, passages=passages)):
+            next(r for r in cands if r["kb"] == res["id"])["rerank"] = round(float(res["score"]), 3)
+        cands.sort(key=lambda r: (r["rerank"] or 0.0, r["rrf"]), reverse=True)
+
+    # 5. Confidence: reranker score (or vector similarity without it), or an exact error-code hit
+    codes = code_tokens(text)
+    for r in cands:
+        art = get_article(r["kb"])
+        art_toks = set(tokenize(article_text(art))) if art else set(tokenize(r["snippet"]))
+        r["code_match"] = bool(codes) and any(c in art_toks for c in codes)
+        r["score"] = r["rerank"] if r["rerank"] is not None else r["similarity"]
+        r["threshold"] = MIN_RERANK if r["rerank"] is not None else MIN_SIMILARITY   # the bar this result was judged on
+        r["confident"] = r["code_match"] or r["score"] >= r["threshold"]
+        r.pop("_vrank", None), r.pop("_krank", None)
+    # An article containing the exact error code the user typed goes first.
+    cands.sort(key=lambda r: (r["code_match"], r["rerank"] if r["rerank"] is not None else -1, r["rrf"]), reverse=True)
+    return cands[:top]
 
 
-PROMPT = """You are a service desk assistant. Answer using ONLY the knowledge base articles below.
+AGENT_PROMPT = """You are an internal IT support knowledge assistant helping a service desk agent resolve a ticket.
+Use ONLY the knowledge base articles below.
 Rules:
-- Cite the KB number for every step, like [KB00023].
-- Give the Service Desk steps as a short numbered list. Mention the escalation team if the steps say to escalate.
-- Never add steps, commands or settings that are not in the articles.
-- If the articles do not cover the problem, say exactly: "No KB article covers this yet." and suggest escalating to the right team.
+- Name the KB article you are using, like [KB00023], and cite it after each step.
+- Include causes, commands and settings only if they appear in the articles. Never invent procedures.
+- If the articles do not cover the problem, say exactly: "No KB article covers this yet." and name what is missing.
+Response format:
+Relevant KB article:
+Issue summary:
+Likely cause (from the article):
+Steps for the Service Desk (numbered):
+When to escalate, and to which team:
+Information to collect from the user:
 
 Knowledge base articles:
 {context}
 
-Agent's question or ticket description:
+Ticket:
 {question}
 
 Answer:"""
+
+EMPLOYEE_STYLE = """Rules:
+- Start with one short sentence beginning "What's happening:".
+- Then at most 5 numbered steps. Each step is one short sentence (under 15 words) that starts with a verb.
+- Say where to click or what to look for, in everyday words.
+- Keep app names such as Outlook, Teams, VPN, Wi-Fi and Company Portal. Use no other technical terms,
+  error codes, commands, file names or abbreviations.
+- Only include things an employee can do on their own laptop or phone. Leave out anything for IT staff,
+  servers, admin tools or approvals. Turn "Have the user restart" into "Restart".
+- Never add anything that is not in the article.
+- End with one line beginning "Contact IT if".
+
+Example of the style (a different topic):
+What's happening: Your laptop's list of printers is out of date.
+1. Open the Start menu and type "Printers".
+2. Click the printer that isn't working and choose Remove.
+3. Click "Add a printer" and pick the same printer again.
+4. Print a test page.
+Contact IT if the test page still doesn't print."""
+
+EMPLOYEE_PROMPT = """You help employees who are not technical fix IT problems, using ONLY the help articles below.
+If the articles do not cover the problem, reply only: "I couldn't find an approved fix for this. Please contact the IT service desk."
+
+""" + EMPLOYEE_STYLE + """
+
+Help articles:
+{context}
+
+Employee's question:
+{question}
+
+Simple steps:"""
+
+EASY_STEPS_PROMPT = """Rewrite this IT help article as simple steps for an employee who is not technical.
+
+""" + EMPLOYEE_STYLE + """
+
+Article:
+{context}
+
+Simple steps:"""
+
+EASY_STEPS_FILE = BASE_DIR / "easy_steps_cache.json"   # AI-written employee steps, one per article
+_easy = None
+
+
+def employee_context(a):
+    """The parts of an article an employee answer is built from (group headings removed)."""
+    s = a["sections"]
+    steps = [l for l in s["Steps to resolve"] if len(l) > 45]
+    return (f"Title: {a['meta']['Title']}\nWhy it happens: {' '.join(s['Why this happens and why it comes back'])}\n"
+            f"Steps (written for IT staff):\n- " + "\n- ".join(steps) +
+            "\nWorkarounds:\n- " + "\n- ".join(s["Workarounds if the steps do not work"]))
+
+
+def easy_steps(kb_id):
+    """Plain-language steps for one article, written by the local LLM once and then reused."""
+    global _easy
+    if _easy is None:
+        _easy = json.loads(EASY_STEPS_FILE.read_text(encoding="utf-8")) if EASY_STEPS_FILE.exists() else {}
+    if kb_id in _easy:
+        return _easy[kb_id]
+    a = get_article(kb_id)
+    if not a:
+        return None
+    text = get_llm().invoke(EASY_STEPS_PROMPT.format(context=employee_context(a))).content.strip()
+    _easy[kb_id] = text
+    EASY_STEPS_FILE.write_text(json.dumps(_easy, indent=1), encoding="utf-8")
+    return text
+
+
+PROMPTS = {"agent": AGENT_PROMPT, "employee": EMPLOYEE_PROMPT}
 
 
 def get_llm():
@@ -186,7 +412,7 @@ def get_llm():
     return ChatOllama(model=CHAT_MODEL, temperature=0)
 
 
-def build_prompt(question):
+def build_prompt(question, audience="agent"):
     """Returns (prompt, matches). Uses only confident matches; empty context means 'not covered'."""
     matches = [m for m in search_articles(question, top=3) if m["confident"]]
     if not matches:
@@ -194,26 +420,32 @@ def build_prompt(question):
     blocks = []
     for m in matches[:2]:                                # the top two whole articles fit a small model well
         a = get_article(m["kb"])
-        blocks.append(article_text(a) if a else m["snippet"])
-    return PROMPT.format(context="\n\n---\n\n".join(blocks), question=question), matches
+        if not a:
+            blocks.append(m["snippet"])
+        else:
+            blocks.append(employee_context(a) if audience == "employee" else article_text(a))
+    return PROMPTS[audience].format(context="\n\n---\n\n".join(blocks), question=question), matches
 
 
-NOT_COVERED = ("No KB article covers this yet. Troubleshoot and escalate as usual, and record the fix in the "
-               "ticket so it can become a new KB article after review.")
+NOT_COVERED = {
+    "agent": ("No KB article covers this yet. Troubleshoot and escalate as usual, and record the fix in the "
+              "ticket so it can become a new KB article after review."),
+    "employee": "I couldn't find an approved fix for this. Please contact the IT service desk and they'll help you.",
+}
 
 
-def answer(question):
-    prompt, matches = build_prompt(question)
+def answer(question, audience="agent"):
+    prompt, matches = build_prompt(question, audience)
     if prompt is None:
-        return NOT_COVERED, []
+        return NOT_COVERED[audience], []
     return get_llm().invoke(prompt).content, matches
 
 
-def stream_answer(question):
+def stream_answer(question, audience="agent"):
     """Yields text pieces as the model writes them (used by the Open WebUI connection)."""
-    prompt, matches = build_prompt(question)
+    prompt, matches = build_prompt(question, audience)
     if prompt is None:
-        yield NOT_COVERED
+        yield NOT_COVERED[audience]
         return
     for piece in get_llm().stream(prompt):
         yield piece.content
@@ -226,20 +458,34 @@ def main():
     parser.add_argument("--build", action="store_true", help="Load, chunk, embed and store the KB articles")
     parser.add_argument("--query", metavar="TEXT", help="Show the best-matching KB articles")
     parser.add_argument("--ask", metavar="TEXT", help="Get a cited answer from the local LLM")
+    parser.add_argument("--audience", choices=["agent", "employee"], default="agent", help="Answer style for --ask")
+    parser.add_argument("--prepare-employee-steps", action="store_true",
+                        help="Have the local LLM write plain steps for every article now (do this before a demo)")
     args = parser.parse_args()
 
     if args.build:
         build_index()
     if args.query:
-        for i, m in enumerate(search_articles(args.query), 1):
-            flag = "" if m["confident"] else "  (below threshold: not shown to agents)"
-            print(f"[{i}] {m['kb']} {m['title']}  similarity {m['similarity']:.2f}{flag}")
+        results = search_articles(args.query)
+        print(f"Reranker: {'on' if _get_ranker() else 'off'}   threshold: {active_threshold()}")
+        for i, m in enumerate(results, 1):
+            flag = "" if m["confident"] else "   (below threshold: not shown)"
+            rr = "-" if m["rerank"] is None else f"{m['rerank']:.2f}"
+            code = "  exact code match" if m["code_match"] else ""
+            print(f"[{i}] {m['kb']} {m['title']}\n     vector {m['similarity']:.2f} | keyword {m['keyword']:.1f} | "
+                  f"rerank {rr}{code}{flag}")
     if args.ask:
-        text, matches = answer(args.ask)
+        text, matches = answer(args.ask, args.audience)
         print(text)
         if matches:
             print("\nSources:", ", ".join(m["kb"] for m in matches))
-    if not (args.build or args.query or args.ask):
+    if args.prepare_employee_steps:
+        ids = sorted(json.loads(ARTICLES_FILE.read_text(encoding="utf-8")))
+        for i, kb in enumerate(ids, 1):
+            print(f"[{i}/{len(ids)}] {kb}")
+            easy_steps(kb)
+        print(f"Saved to {EASY_STEPS_FILE.name}")
+    if not (args.build or args.query or args.ask or args.prepare_employee_steps):
         parser.print_help()
 
 
