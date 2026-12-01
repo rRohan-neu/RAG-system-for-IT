@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service desk early warning</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#EEF1F4;--surface:#FFFFFF;--surface-2:#F6F8FA;--ink:#17212B;--muted:#5B6875;--line:#D5DBE1;
+  --calm:#2F6F8F;--calm-bg:#E3EEF3;--watch:#9A6A06;--watch-bg:#FBF1DC;--major:#C2362B;--major-bg:#FBE4E1;
+  --accent:#3B4BC8;--accent-ink:#FFFFFF;
+  --display:"Barlow Semi Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Barlow","Segoe UI",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#12171D;--surface:#1A2129;--surface-2:#202933;--ink:#E6EBF0;--muted:#97A3AF;--line:#2E3843;
+    --calm:#6AAFCF;--calm-bg:#16303C;--watch:#E5A93A;--watch-bg:#33290F;--major:#F26B60;--major-bg:#3A1C1A;
+    --accent:#8E9BFF;--accent-ink:#10131A;color-scheme:dark;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--body)}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface-2);border-radius:6px;padding:6px 12px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button.stop{background:var(--major);border-color:var(--major);color:var(--surface);font-weight:600}
+button.ghost{background:transparent}
+select,input,textarea{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 8px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.muted{color:var(--muted)}
+header{position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:10px 20px}
+h1{font-family:var(--display);font-weight:700;font-size:1.5rem;margin:0}
+nav{display:flex;gap:4px}
+nav a{padding:6px 12px;border-radius:6px;color:var(--ink);text-decoration:none;font-weight:500}
+nav a[aria-current="page"]{background:var(--accent);color:var(--accent-ink)}
+.clock{font-family:var(--display);font-size:1.25rem;font-weight:600;font-variant-numeric:tabular-nums;margin-left:auto;display:flex;gap:10px;align-items:center}
+.pill-sim{font:500 .78rem var(--body);color:var(--calm);border:1px solid var(--calm);border-radius:999px;padding:1px 8px}
+.view{display:none;padding:16px;max-width:1440px;margin:0 auto}
+.view.active{display:block}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;font-size:.9rem}
+.toolbar label{display:inline-flex;gap:6px;align-items:center}
+.refresh{font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
+@media (max-width:960px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px;min-width:0}
+h2{font-family:var(--display);font-weight:600;font-size:1.2rem;margin:0 0 4px}
+h3{font-family:var(--display);font-weight:600;font-size:1rem;margin:12px 0 8px}
+.hint{color:var(--muted);font-size:.85rem;margin:0 0 12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.tile{display:flex;flex-direction:column;text-align:left;gap:2px;background:var(--surface-2);border:1px solid var(--line);border-left:5px solid var(--calm);border-radius:6px;padding:10px 12px}
+.tile *{pointer-events:none}
+.tile.l1{border-left-color:var(--watch);background:var(--watch-bg)}
+.tile.l2{border-left-color:var(--major);background:var(--major-bg)}
+.tile.sel{outline:2px solid var(--accent);outline-offset:1px}
+.tile-top{display:flex;justify-content:space-between;gap:6px;align-items:center}
+.pill{font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--calm-bg);color:var(--calm);white-space:nowrap}
+.pill.l1{background:var(--watch-bg);color:var(--watch);border:1px solid currentColor}
+.pill.l2{background:var(--major);color:var(--surface)}
+.num{font-family:var(--display);font-weight:700;font-size:2.3rem;line-height:1.05;font-variant-numeric:tabular-nums}
+.spark{display:block;width:100%;height:28px;margin:4px 0;color:var(--calm)}
+.l1 .spark{color:var(--watch)} .l2 .spark{color:var(--major)}
+.small{font-size:.8rem}
+.alerts{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px;max-height:460px;overflow:auto}
+.alert{border-left:3px solid var(--line);padding:6px 10px;background:var(--surface-2);border-radius:0 6px 6px 0;font-size:.88rem}
+.alert.lvl1{border-left-color:var(--watch)} .alert.lvl2{border-left-color:var(--major)} .alert.rare{border-left-color:var(--accent)} .alert.ok{border-left-color:var(--calm)}
+.alert strong{display:block}
+.linkbtn{border:0;background:none;padding:0;color:var(--accent);font-weight:600}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media (max-width:700px){.split{grid-template-columns:minmax(0,1fr)}}
+.topic{margin-bottom:9px;font-size:.88rem}
+.topic-row{display:flex;justify-content:space-between;gap:8px}
+.bar{position:relative;height:8px;background:var(--surface-2);border:1px solid var(--line);border-radius:4px;margin-top:3px}
+.fill{position:absolute;top:0;bottom:0;left:0;background:var(--calm);border-radius:3px}
+.fill.l1{background:var(--watch)} .fill.l2{background:var(--major)}
+.exp{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);opacity:.55}
+.calls{list-style:none;margin:0;padding:0}
+.calls li{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:.86rem}
+.flag{display:inline-block;margin-top:2px;font-size:.72rem;font-weight:600;color:var(--accent);border:1px solid currentColor;border-radius:999px;padding:0 7px}
+.src{display:inline-block;margin-top:2px;font-size:.72rem;font-weight:600;color:var(--calm);border:1px solid currentColor;border-radius:999px;padding:0 7px}
+.banner-box{margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);font-size:.88rem}
+.row{display:grid;grid-template-columns:140px minmax(0,1fr);gap:10px;align-items:start;margin-bottom:12px}
+.row label{font-size:.85rem;color:var(--muted);padding-top:7px}
+.row input,.row textarea,.row select{width:100%}
+textarea{min-height:150px;resize:vertical}
+.notice{border-radius:8px;padding:9px 12px;font-size:.88rem;margin-bottom:10px}
+.notice.l1{background:var(--watch-bg);border:1px solid var(--watch)} .notice.l2{background:var(--major-bg);border:1px solid var(--major)}
+.change{background:var(--calm-bg);border-radius:6px;padding:7px 10px;font-size:.85rem;margin-bottom:10px}
+.card{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:10px;background:var(--surface-2)}
+.card.best{border:2px solid var(--accent)}
+.card-top{display:flex;justify-content:space-between;font-size:.8rem;color:var(--muted)}
+.card-title{font-weight:600;margin:2px 0}
+.gap{background:var(--watch-bg);border:1px solid var(--watch);border-radius:8px;padding:10px 12px;font-size:.9rem}
+.article ul,.article ol{margin:0;padding-left:1.3em}
+.article li{font-size:.9rem;margin-bottom:3px}
+.ai{white-space:pre-wrap;background:var(--surface-2);border:1px dashed var(--accent);border-radius:8px;padding:10px 12px;font-size:.9rem;margin-top:10px}
+.phone{max-width:460px;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--surface-2);display:flex;flex-direction:column}
+.phone-head{display:flex;gap:10px;align-items:center;padding:10px 14px;background:var(--surface);border-bottom:1px solid var(--line)}
+.ava{width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:600;font-size:.8rem}
+.phone-body{padding:12px 14px;display:flex;flex-direction:column;gap:10px;height:520px;overflow:auto}
+.bot{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:12px 12px 12px 4px;padding:8px 12px;font-size:.9rem;align-self:flex-start;max-width:94%}
+.me{margin:0;align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-radius:12px 12px 4px 12px;padding:8px 12px;font-size:.9rem;max-width:85%}
+.chip{text-align:left;border-radius:999px;border:1px solid var(--accent);color:var(--accent);background:var(--surface);padding:6px 12px;font-size:.88rem}
+.chips{display:flex;flex-direction:column;gap:6px}
+.fix{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:.86rem}
+.fix ul{margin:4px 0 0;padding-left:1.2em}
+.phone-input{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line);background:var(--surface);margin:0}
+.phone-input input{flex:1;min-width:0}
+.agent-bar{display:flex;align-items:center;gap:10px;padding:0 10px 10px;background:var(--surface);font-size:.82rem}
+.empty{color:var(--muted);font-size:.9rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>Early warning</h1>
+  <nav aria-label="Views">
+    <a href="#dashboard" data-view="dashboard">Dashboard</a>
+    <a href="#agent" data-view="agent">Agent screen</a>
+    <a href="#chat" data-view="chat">Employee chat</a>
+  </nav>
+  <div class="clock"><span id="clock">--:--</span><span class="pill-sim">Simulated calls</span></div>
+</header>
+
+<!-- ============================== DASHBOARD ============================== -->
+<section class="view" id="view-dashboard" aria-label="Dashboard">
+  <div class="toolbar">
+    <button id="playBtn" type="button">Pause</button>
+    <label>Speed <select id="speed"><option value="1">1 min/s</option><option value="4">4 min/s</option><option value="10">10 min/s</option></select></label>
+    <label>Outage in <select id="oRegion"></select></label>
+    <label>affecting <select id="oCat"></select></label>
+    <button id="outBtn" type="button" class="primary">Start outage</button>
+    <button id="resetBtn" type="button" class="ghost">Reset</button>
+    <span class="refresh" id="dashRefresh"></span>
+  </div>
+  <div class="grid">
+    <div class="panel">
+      <h2>Calls by office, last 15 minutes</h2>
+      <p class="hint">Each office is compared with its own normal volume. The dashed line is normal. Select an office for detail.</p>
+      <div id="tiles" class="tiles"></div>
+    </div>
+    <div class="panel"><h2>Alerts</h2><ol id="alerts" class="alerts"></ol></div>
+    <div class="panel">
+      <h2 id="dTitle">Office</h2><p class="hint" id="dSub"></p>
+      <div class="split">
+        <div><h3>What people are calling about</h3><div id="topics"></div></div>
+        <div><h3>Latest calls</h3><ol id="calls" class="calls"></ol></div>
+      </div>
+      <div id="bannerBox"></div>
+    </div>
+    <div class="panel">
+      <h2>How the views connect</h2>
+      <p class="hint" style="margin:0">Tickets submitted on the agent screen and “Talk to an agent” requests from the employee chat appear in Latest calls and count toward the alerts. The employee chat only shows an outage banner after you publish it here.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== AGENT SCREEN ============================== -->
+<section class="view" id="view-agent" aria-label="Agent screen">
+  <div class="grid">
+    <div class="panel">
+      <h2>New incident</h2>
+      <p class="hint">Suggestions update as you type the short description, and sharpen as you add detail.</p>
+      <div class="row"><label for="aRegion">Caller’s office</label><select id="aRegion"></select></div>
+      <div class="row"><label for="aCaller">Caller</label><input id="aCaller" placeholder="Name or username"></div>
+      <div class="row"><label for="aSd">Short description</label><input id="aSd" autocomplete="off" placeholder="e.g. VPN drops right after MFA approval"></div>
+      <div class="row"><label for="aDesc">Description</label><textarea id="aDesc" placeholder="What the caller sees, error messages, what they already tried…"></textarea></div>
+      <div class="row"><span></span><div><button id="submitBtn" type="button" class="primary">Submit ticket</button> <span id="submitMsg" class="small muted"></span></div></div>
+    </div>
+    <div class="panel">
+      <h2>Knowledge suggestions</h2>
+      <div id="aOutage"></div>
+      <p class="refresh" id="aStatus" aria-live="polite">Start typing the short description.</p>
+      <div id="aChange"></div>
+      <div id="aCards"></div>
+      <div id="aArticle"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== EMPLOYEE CHAT ============================== -->
+<section class="view" id="view-chat" aria-label="Employee chat">
+  <div class="toolbar">
+    <label>Employee’s office <select id="cRegion"></select></label>
+    <span class="refresh" id="chatRefresh"></span>
+  </div>
+  <div class="phone">
+    <div class="phone-head"><span class="ava" aria-hidden="true">IT</span><div><strong>IT Help</strong><div class="small muted" id="cWho"></div></div></div>
+    <div class="phone-body" id="cBody">
+      <div id="cBanner"></div>
+      <p class="bot">Hi! Tap what matches your problem, or describe it below.</p>
+      <strong class="small" id="cChipHead">Common questions right now</strong>
+      <div id="cChips" class="chips"></div>
+      <strong class="small">Steps that have helped others</strong>
+      <div id="cFixes"></div>
+      <div id="cThread" style="display:flex;flex-direction:column;gap:8px" aria-live="polite"></div>
+    </div>
+    <form id="cForm" class="phone-input"><input id="cIn" autocomplete="off" placeholder="Describe your issue" aria-label="Describe your issue"><button class="primary" type="submit">Send</button></form>
+    <div class="agent-bar"><button type="button" class="ghost" id="cAgent">Talk to an agent</button><span id="cWait" class="muted"></span></div>
+  </div>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LVL = ["Normal", "Watch", "Likely incident"];
+const fmt = e => e < 1 ? "under 1" : String(Math.round(e));
+const post = (url, body) => fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)})
+  .then(async r => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText); return r.json(); });
+
+let S = null, selected = null, lastAsOf = null, alertsKey = "", tilesBuilt = false;
+
+/* ---------- views ---------- */
+function show(){
+  const v = (location.hash || "#dashboard").slice(1);
+  const name = ["dashboard","agent","chat"].includes(v) ? v : "dashboard";
+  document.querySelectorAll(".view").forEach(el => el.classList.toggle("active", el.id === "view-" + name));
+  document.querySelectorAll("nav a").forEach(a => a.setAttribute("aria-current", a.dataset.view === name ? "page" : "false"));
+  if (name === "chat") refreshChat(true);
+}
+window.addEventListener("hashchange", show);
+
+/* ---------- polling ---------- */
+async function poll(){
+  try { S = await (await fetch("/api/state")).json(); }
+  catch(e){ $("dashRefresh").textContent = "Can’t reach the server."; return; }
+  $("clock").textContent = S.clock;
+  if (!tilesBuilt) buildStatic();
+  const snap = S.snapshot;
+  $("dashRefresh").textContent = `Counts and alerts every 2 min. Updated ${snap.asOf}, next ${snap.next}.`;
+  if (snap.asOf !== lastAsOf){ lastAsOf = snap.asOf; renderDashboard(); renderAgentOutage(); }
+  renderAlerts(); renderControls();
+}
+
+function buildStatic(){
+  tilesBuilt = true; selected = S.regions.includes("Vancouver") ? "Vancouver" : S.regions[0];
+  $("tiles").innerHTML = S.regions.map(r => `<button type="button" class="tile" data-r="${esc(r)}"><span class="tile-top"><strong>${esc(r)}</strong><span class="pill"></span></span><span class="num"></span><span class="small muted u"></span><span class="sp"></span><span class="small lead"></span></button>`).join("");
+  const opts = S.regions.map(r => `<option>${esc(r)}</option>`).join("");
+  ["oRegion","aRegion","cRegion"].forEach(id => { $(id).innerHTML = opts; $(id).value = selected; });
+  $("oCat").innerHTML = S.categories.map(c => `<option>${esc(c)}</option>`).join("");
+  $("oCat").value = S.categories.includes("VPN") ? "VPN" : S.categories[0];
+  $("speed").value = String(S.speed);
+}
+
+function spark(st){
+  const b = st.trend.length ? st.trend : [0], base = st.trendExp, max = Math.max(base * 2, ...b, 1), W = 120, H = 28;
+  const y = v => (H - 2 - (v / max) * (H - 4)).toFixed(1);
+  const pts = b.map((v, i) => `${(i / Math.max(b.length - 1, 1) * W).toFixed(1)},${y(v)}`).join(" ");
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${y(base)}" y2="${y(base)}" stroke="currentColor" stroke-opacity=".4" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function renderDashboard(){
+  const R = S.snapshot.regions;
+  for (const t of $("tiles").children){
+    const st = R[t.dataset.r], l = st.level;
+    t.className = `tile l${l}${t.dataset.r === selected ? " sel" : ""}`;
+    const p = t.querySelector(".pill"); p.className = "pill l" + l; p.textContent = LVL[l];
+    t.querySelector(".num").textContent = st.total;
+    t.querySelector(".u").textContent = `calls, usually about ${Math.round(st.exp)}`;
+    t.querySelector(".sp").innerHTML = spark(st);
+    const top = l > 0 ? st.cats[0] : st.cats.slice().sort((a, b) => b.obs - a.obs)[0];
+    t.querySelector(".lead").textContent = !top ? "" : l > 0 ? `${top.c}: ${top.obs} calls, usually ${fmt(top.exp)}` : `Most calls: ${top.c} (${top.obs})`;
+  }
+  const st = R[selected];
+  $("dTitle").textContent = selected;
+  $("dSub").textContent = `${LVL[st.level]}. ${st.total} calls in the last 15 minutes, usually about ${Math.round(st.exp)}. As of ${S.snapshot.asOf}.`;
+  const rows = st.cats.slice().sort((a, b) => b.obs - a.obs || b.exp - a.exp).slice(0, 8);
+  const max = Math.max(5, ...rows.map(r => Math.max(r.obs, r.exp)));
+  $("topics").innerHTML = rows.map(r => `<div class="topic"><div class="topic-row"><span>${esc(r.c)}</span><span>${r.obs} <span class="muted">usually ${fmt(r.exp)}</span></span></div><div class="bar"><span class="fill l${r.level}" style="width:${(r.obs / max * 100).toFixed(1)}%"></span><span class="exp" style="left:${(r.exp / max * 100).toFixed(1)}%"></span></div>${r.rare ? `<div class="small" style="color:var(--accent)">${r.rare} from people who rarely call</div>` : ""}</div>`).join("");
+  $("bannerBox").innerHTML = st.banner
+    ? `<div class="banner-box">Employee chat banner is <strong>published</strong> for ${esc(selected)}. <button type="button" class="ghost" data-act="withdraw_banner">Withdraw banner</button></div>`
+    : st.level > 0 ? `<div class="banner-box">${esc(st.lead)} looks like an outage in ${esc(selected)}. Employees in this office won’t see an outage banner until you publish one. <button type="button" class="primary" data-act="approve_banner">Publish chat banner</button></div>` : "";
+  loadCalls();
+}
+
+async function loadCalls(){
+  const list = await (await fetch(`/api/regions/${encodeURIComponent(selected)}/calls`)).json();
+  $("calls").innerHTML = list.length ? list.map(c => `<li><span class="muted">${esc(c.time)}</span><span><strong>${esc(c.text)}</strong><br><span class="muted small">${esc(c.user)}, ${esc(c.cat)}</span><br>${c.source !== "simulated" ? `<span class="src">${c.source === "agent" ? "Agent ticket" : "From employee chat"}</span> ` : ""}${c.rare ? `<span class="flag">Rarely calls: ${c.hist === 0 ? "first call in 12 months" : "1 call in 12 months"}</span>` : ""}</span></li>`).join("") : `<li class="empty">No calls yet.</li>`;
+}
+
+function renderAlerts(){
+  const key = S.alerts.length + (S.alerts[0] ? S.alerts[0].time + S.alerts[0].title : "");
+  if (key === alertsKey) return; alertsKey = key;
+  $("alerts").innerHTML = S.alerts.length ? S.alerts.map(a => `<li class="alert ${esc(a.kind)}"><span class="muted small">${esc(a.time)}</span><strong>${esc(a.title)}</strong>${esc(a.body)} <button type="button" class="linkbtn" data-r="${esc(a.region)}">Show ${esc(a.region)}</button></li>`).join("")
+    : `<li class="empty">No alerts yet. Start an outage to see a spike surface here.</li>`;
+}
+
+function renderControls(){
+  $("playBtn").textContent = S.running ? "Pause" : "Resume";
+  const on = !!S.outage;
+  $("outBtn").textContent = on ? `End outage (${S.outage.cat}, ${S.outage.region})` : "Start outage";
+  $("outBtn").className = on ? "stop" : "primary";
+  $("oRegion").disabled = on; $("oCat").disabled = on;
+}
+
+function selectRegion(r){ if (!r) return; selected = r; renderDashboard(); }
+$("tiles").addEventListener("click", e => { const b = e.target.closest("[data-r]"); if (b) selectRegion(b.dataset.r); });
+$("alerts").addEventListener("click", e => { const b = e.target.closest("[data-r]"); if (b) selectRegion(b.dataset.r); });
+$("bannerBox").addEventListener("click", async e => { const b = e.target.closest("[data-act]"); if (!b) return;
+  S = await post("/api/control", {action: b.dataset.act, region: selected}); renderDashboard(); alertsKey = ""; renderAlerts(); });
+$("playBtn").addEventListener("click", async () => { S = await post("/api/control", {action: S.running ? "pause" : "resume"}); renderControls(); });
+$("speed").addEventListener("change", () => post("/api/control", {action: "speed", speed: +$("speed").value}));
+$("outBtn").addEventListener("click", async () => {
+  S = await post("/api/control", S.outage ? {action: "stop_outage"} : {action: "start_outage", region: $("oRegion").value, category: $("oCat").value});
+  if (S.outage) selectRegion(S.outage.region); renderControls();
+});
+$("resetBtn").addEventListener("click", async () => { S = await post("/api/control", {action: "reset"}); lastAsOf = null; alertsKey = ""; poll(); });
+
+/* ---------- agent screen ---------- */
+let aTimer = null, aTop = null, aSeq = 0;
+const ticket = () => ({short_description: $("aSd").value, description: $("aDesc").value});
+
+function renderAgentOutage(){
+  if (!S) return;
+  const st = S.snapshot.regions[$("aRegion").value];
+  $("aOutage").innerHTML = st && st.level > 0
+    ? `<div class="notice l${st.level}"><strong>${LVL[st.level]} in ${esc($("aRegion").value)}:</strong> ${esc(st.lead)} calls are well above normal. This caller may be part of it; check the matching article first.</div>` : "";
+}
+
+async function agentRefresh(){
+  const t = ticket();
+  if (t.short_description.trim().length < 4){ $("aStatus").textContent = "Start typing the short description."; $("aCards").innerHTML = ""; $("aChange").innerHTML = ""; aTop = null; return; }
+  const my = ++aSeq; $("aStatus").textContent = "Searching the knowledge base…";
+  let d; try { d = await post("/suggest", t); } catch(e){ $("aStatus").textContent = e.message; return; }
+  if (my !== aSeq) return;
+  if (!d.matches.length){
+    $("aStatus").textContent = "No confident match.";
+    $("aCards").innerHTML = `<div class="gap"><strong>No KB article covers this yet.</strong> Troubleshoot and escalate as usual, and record what fixed it so it can become a new article after review.${d.best_unconfident ? `<div class="small muted" style="margin-top:4px">Closest: ${esc(d.best_unconfident.kb)} ${esc(d.best_unconfident.title)} (${Math.round(d.best_unconfident.similarity * 100)}%, below the ${Math.round(d.threshold * 100)}% bar)</div>` : ""}</div>`;
+    if (aTop) $("aChange").innerHTML = `<div class="change">The details no longer match ${esc(aTop)}.</div>`;
+    aTop = null; return;
+  }
+  const top = d.matches[0].kb;
+  $("aChange").innerHTML = aTop && aTop !== top ? `<div class="change">Updated as you typed: <strong>${esc(top)}</strong> now fits better than ${esc(aTop)}.</div>` : (aTop ? $("aChange").innerHTML : "");
+  aTop = top;
+  $("aStatus").textContent = `${d.matches.length} matching article${d.matches.length > 1 ? "s" : ""}. Select one to see the steps.`;
+  $("aCards").innerHTML = d.matches.map((x, i) => `<button type="button" class="card${i === 0 ? " best" : ""}" data-kb="${esc(x.kb)}"><div class="card-top"><span>${esc(x.kb)}${i === 0 ? ", best match" : ""}</span><span>${Math.round(x.similarity * 100)}%</span></div><div class="card-title">${esc(x.title)}</div><div class="small muted">Owning team: ${esc(x.owning_team || "not listed")}</div></button>`).join("");
+}
+
+async function showArticle(kb){
+  const r = await fetch("/kb/" + encodeURIComponent(kb));
+  if (!r.ok){ $("aArticle").innerHTML = `<p class="empty">Couldn’t load ${esc(kb)}.</p>`; return; }
+  const a = await r.json(), s = a.sections;
+  const list = (items, tag) => items.length ? `<${tag}>${items.map(i => `<li>${esc(i)}</li>`).join("")}</${tag}>` : `<p class="empty">Not listed.</p>`;
+  $("aArticle").innerHTML = `<div class="article"><hr style="border:0;border-top:1px solid var(--line);margin:12px 0">
+    <div class="small muted">${esc(a.id)}, last updated ${esc(a.meta["Last updated"] || "")}</div><h3 style="margin-top:2px">${esc(a.meta.Title)}</h3>
+    <h3>Steps to resolve</h3>${list(s["Steps to resolve"], "ol")}<h3>Workarounds</h3>${list(s["Workarounds if the steps do not work"], "ul")}
+    <h3>Team responsible</h3>${list(s["Team responsible"], "ul")}
+    <p><button type="button" class="primary" id="aAi">Summarize the fix for this ticket (AI)</button></p><div id="aAiOut"></div></div>`;
+  $("aAi").addEventListener("click", async () => {
+    $("aAiOut").innerHTML = `<div class="ai">Writing steps from the matching articles…</div>`;
+    try { const d = await post("/answer", ticket()); $("aAiOut").innerHTML = `<div class="ai">${esc(d.answer)}${d.sources.length ? `\n\nSources: ${esc(d.sources.join(", "))}` : ""}</div>`; }
+    catch(e){ $("aAiOut").innerHTML = `<div class="ai">The AI summary failed: ${esc(e.message)}. Check that Ollama is running.</div>`; }
+  });
+}
+
+["aSd","aDesc"].forEach(id => $(id).addEventListener("input", () => { clearTimeout(aTimer); aTimer = setTimeout(agentRefresh, 400); }));
+$("aRegion").addEventListener("change", renderAgentOutage);
+$("aCards").addEventListener("click", e => { const c = e.target.closest("[data-kb]"); if (c) showArticle(c.dataset.kb); });
+$("submitBtn").addEventListener("click", async () => {
+  const text = $("aSd").value.trim(); if (!text){ $("submitMsg").textContent = "Add a short description first."; return; }
+  try { const d = await post("/api/contact", {region: $("aRegion").value, text, source: "agent", caller: $("aCaller").value});
+    $("submitMsg").textContent = `Submitted. Counted as ${d.category} on the dashboard.`;
+    $("aSd").value = ""; $("aDesc").value = ""; $("aCards").innerHTML = ""; $("aArticle").innerHTML = ""; $("aChange").innerHTML = ""; aTop = null;
+  } catch(e){ $("submitMsg").textContent = e.message; }
+});
+
+/* ---------- employee chat ---------- */
+let chatKey = "", lastAsk = "";
+async function refreshChat(force){
+  if (!S || !document.getElementById("view-chat").classList.contains("active")) return;
+  const r = $("cRegion").value;
+  let d; try { d = await (await fetch(`/api/regions/${encodeURIComponent(r)}/chat-suggestions`)).json(); }
+  catch(e){ $("chatRefresh").textContent = "Can’t load suggestions."; return; }
+  if (d.detail){ $("chatRefresh").textContent = d.detail; return; }
+  $("cWho").textContent = `Seen by an employee in ${r}`;
+  $("chatRefresh").textContent = `Suggestions refresh every 15 min, or right away when this office’s status changes. Updated ${d.asOf}${d.early ? " (status changed)" : ""}, next ${d.next}.`;
+  const key = JSON.stringify([r, d.asOf, d.banner, d.questions, d.fixes.map(f => f.kb)]);
+  if (key === chatKey && !force) return; chatKey = key;
+  $("cBanner").innerHTML = d.banner ? `<div class="notice l2">${esc(d.banner)}</div>` : "";
+  $("cChipHead").textContent = d.level > 0 ? "People near you are asking" : "Common questions right now";
+  $("cChips").innerHTML = d.questions.length ? d.questions.map(q => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("") : `<p class="empty">No recent questions.</p>`;
+  $("cFixes").innerHTML = d.fixes.length ? d.fixes.map(fixCard).join("") : `<p class="empty">No matching articles for this office right now.</p>`;
+}
+const fixCard = f => `<div class="fix"><strong>${esc(f.title)}</strong><div class="small muted">${esc(f.kb)}</div>${f.workarounds.length ? `<ul>${f.workarounds.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}</div>`;
+
+async function ask(q){
+  lastAsk = q;
+  const th = $("cThread"); th.insertAdjacentHTML("beforeend", `<p class="me">${esc(q)}</p>`);
+  let d; try { d = await post("/api/chat", {region: $("cRegion").value, message: q}); }
+  catch(e){ th.insertAdjacentHTML("beforeend", `<p class="bot">${esc(e.message)}</p>`); return; }
+  if (d.not_covered) th.insertAdjacentHTML("beforeend", `<p class="bot">I couldn’t find an approved article for that. Tap “Talk to an agent” and someone will help.</p>`);
+  else {
+    const f = d.fixes[0];
+    th.insertAdjacentHTML("beforeend", `<div class="bot">This looks like <strong>${esc(f.title)}</strong> (${esc(f.kb)}). Things you can try:${f.workarounds.length ? `<ul style="margin:4px 0;padding-left:1.2em">${f.workarounds.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : " none listed for employees."}<button type="button" class="linkbtn" data-explain="${esc(q)}">Explain it step by step (AI)</button></div>`);
+  }
+  $("cBody").scrollTop = $("cBody").scrollHeight;
+}
+$("cChips").addEventListener("click", e => { const b = e.target.closest("[data-q]"); if (b) ask(b.dataset.q); });
+$("cThread").addEventListener("click", async e => { const b = e.target.closest("[data-explain]"); if (!b) return;
+  b.disabled = true; b.textContent = "Writing…";
+  try { const d = await post("/api/chat/explain", {region: $("cRegion").value, message: b.dataset.explain});
+    $("cThread").insertAdjacentHTML("beforeend", `<p class="bot" style="white-space:pre-wrap">${esc(d.answer)}</p>`); }
+  catch(err){ $("cThread").insertAdjacentHTML("beforeend", `<p class="bot">The AI explanation failed. Check that Ollama is running.</p>`); }
+  b.remove(); $("cBody").scrollTop = $("cBody").scrollHeight; });
+$("cForm").addEventListener("submit", e => { e.preventDefault(); const v = $("cIn").value.trim(); if (v){ ask(v); $("cIn").value = ""; } });
+$("cRegion").addEventListener("change", () => { $("cThread").innerHTML = ""; chatKey = ""; refreshChat(true); });
+$("cAgent").addEventListener("click", async () => {
+  try { const d = await post("/api/contact", {region: $("cRegion").value, text: lastAsk || "Needs help from an agent", source: "chat"});
+    $("cWait").textContent = `In the queue. Estimated wait about ${d.queue_wait_min} min.`;
+    $("cThread").insertAdjacentHTML("beforeend", `<p class="bot">You’re in the queue. Your question and anything you tried here will be passed to the agent.</p>`);
+  } catch(e){ $("cWait").textContent = e.message; }
+});
+
+/* ---------- start ---------- */
+show();
+poll(); setInterval(poll, 1500);
+setInterval(() => refreshChat(false), 3000);
+</script>
+</body>
+</html>
