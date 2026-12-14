@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -6,20 +6,16 @@
 <title>Service desk early warning</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
 <style>
 :root{
-  --bg:#EEF1F4;--surface:#FFFFFF;--surface-2:#F6F8FA;--ink:#17212B;--muted:#5B6875;--line:#D5DBE1;
-  --calm:#2F6F8F;--calm-bg:#E3EEF3;--watch:#9A6A06;--watch-bg:#FBF1DC;--major:#C2362B;--major-bg:#FBE4E1;
-  --accent:#3B4BC8;--accent-ink:#FFFFFF;
-  --display:"Barlow Semi Condensed","Arial Narrow",system-ui,sans-serif;
-  --body:"Barlow","Segoe UI",system-ui,sans-serif;
-  color-scheme:light;
-}
-@media (prefers-color-scheme: dark){
-  :root{--bg:#12171D;--surface:#1A2129;--surface-2:#202933;--ink:#E6EBF0;--muted:#97A3AF;--line:#2E3843;
-    --calm:#6AAFCF;--calm-bg:#16303C;--watch:#E5A93A;--watch-bg:#33290F;--major:#F26B60;--major-bg:#3A1C1A;
-    --accent:#8E9BFF;--accent-ink:#10131A;color-scheme:dark;}
+  --bg:#060808;--surface:#0D1112;--surface-2:#131819;--ink:#E9F1ED;--muted:#8A9792;--line:rgba(255,255,255,.08);
+  --calm:#4FD1A5;--calm-bg:rgba(79,209,165,.10);--watch:#F5B544;--watch-bg:rgba(245,181,68,.10);
+  --major:#FF5F5F;--major-bg:rgba(255,95,95,.12);
+  --accent:#2EE59D;--accent-ink:#03140C;--glow:0 0 24px rgba(46,229,157,.35);
+  --display:"Inter",system-ui,sans-serif;--body:"Inter","Segoe UI",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  color-scheme:dark;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--body)}
@@ -110,6 +106,193 @@ textarea{min-height:150px;resize:vertical}
 .phone-input input{flex:1;min-width:0}
 .agent-bar{display:flex;align-items:center;gap:10px;padding:0 10px 10px;background:var(--surface);font-size:.82rem}
 .empty{color:var(--muted);font-size:.9rem}
+
+/* ---------- neon dark theme layer ---------- */
+body{background:
+  radial-gradient(900px 420px at 50% -120px,rgba(46,229,157,.16),transparent 70%),
+  radial-gradient(rgba(255,255,255,.035) 1px,transparent 1px) 0 0/22px 22px,
+  var(--bg);background-attachment:fixed;letter-spacing:-.005em}
+header{background:rgba(6,8,8,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+header::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,rgba(46,229,157,.6),transparent)}
+h1{font-weight:700;letter-spacing:-.02em;display:flex;align-items:center;gap:10px}
+h1::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:var(--glow);animation:pulse 2.4s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+h2,h3{letter-spacing:-.01em}
+nav{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:3px}
+nav a{color:var(--muted);border-radius:7px;font-size:.9rem;transition:color .15s,background .15s}
+nav a:hover{color:var(--ink)}
+nav a[aria-current="page"]{background:rgba(46,229,157,.12);color:var(--accent);box-shadow:inset 0 0 0 1px rgba(46,229,157,.35)}
+.clock{font-family:var(--mono);font-size:1.1rem}
+.pill-sim{font-family:var(--body);border-color:rgba(79,209,165,.4);background:var(--calm-bg)}
+.panel{background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01)) ,var(--surface);
+  border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 20px 40px -24px rgba(0,0,0,.8)}
+button{border-radius:8px;transition:border-color .15s,box-shadow .15s,background .15s}
+button:hover{border-color:rgba(255,255,255,.18)}
+button.primary{box-shadow:var(--glow)}
+button.primary:hover{box-shadow:0 0 32px rgba(46,229,157,.55)}
+button.stop{box-shadow:0 0 22px rgba(255,95,95,.35)}
+select,input,textarea{background:var(--surface-2);border-radius:8px}
+select:focus,input:focus,textarea:focus{border-color:rgba(46,229,157,.5);box-shadow:0 0 0 3px rgba(46,229,157,.12);outline:none}
+.tile{border:1px solid var(--line);border-left:1px solid var(--line);border-radius:12px;padding:12px 14px;position:relative;overflow:hidden;
+  background:linear-gradient(180deg,rgba(255,255,255,.03),transparent),var(--surface-2);transition:transform .15s,border-color .15s}
+.tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--calm);box-shadow:0 0 12px var(--calm)}
+.tile:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.16)}
+.tile.l1{border-color:rgba(245,181,68,.35);background:linear-gradient(180deg,var(--watch-bg),transparent),var(--surface-2)}
+.tile.l1::before{background:var(--watch);box-shadow:0 0 12px var(--watch)}
+.tile.l2{border-color:rgba(255,95,95,.45);background:linear-gradient(180deg,var(--major-bg),transparent),var(--surface-2);animation:alarm 1.6s ease-in-out infinite}
+.tile.l2::before{background:var(--major);box-shadow:0 0 14px var(--major)}
+@keyframes alarm{50%{box-shadow:0 0 26px rgba(255,95,95,.28)}}
+.tile.sel{outline:none;border-color:rgba(46,229,157,.6);box-shadow:0 0 0 1px rgba(46,229,157,.4),var(--glow)}
+.num{font-family:var(--mono);font-weight:600;font-size:2rem;letter-spacing:-.03em}
+.pill{border:1px solid rgba(79,209,165,.3)}
+.pill.l2{color:#1A0505;box-shadow:0 0 14px rgba(255,95,95,.45)}
+.calls li>span:first-child{font-family:var(--mono)}
+.alert{background:rgba(255,255,255,.025);border-radius:0 10px 10px 0}
+.alert.lvl2{background:linear-gradient(90deg,var(--major-bg),transparent)}
+.alert.lvl1{background:linear-gradient(90deg,var(--watch-bg),transparent)}
+.bar{background:rgba(255,255,255,.04);border-color:var(--line);height:7px}
+.fill{box-shadow:0 0 10px currentColor;color:var(--calm)}
+.fill.l1{color:var(--watch)} .fill.l2{color:var(--major)}
+.exp{background:var(--ink);opacity:.45}
+.banner-box{background:rgba(46,229,157,.06);border-color:rgba(46,229,157,.25);border-radius:12px}
+.card{border-radius:12px;transition:border-color .15s}
+.card:hover{border-color:rgba(255,255,255,.18)}
+.card.best{border:1px solid rgba(46,229,157,.6);box-shadow:var(--glow)}
+.ai{border:1px solid rgba(46,229,157,.3);background:rgba(46,229,157,.05);border-radius:12px}
+.phone{border-radius:24px;border-color:rgba(255,255,255,.1);box-shadow:0 30px 60px -30px rgba(0,0,0,.9),0 0 0 1px rgba(46,229,157,.08)}
+.phone{margin:8px auto 0}
+.ava{box-shadow:var(--glow)}
+.bot{background:var(--surface);border-radius:14px 14px 14px 4px}
+.me{border-radius:14px 14px 4px 14px;box-shadow:0 0 18px rgba(46,229,157,.25);font-weight:500}
+.chip{background:transparent;border-color:rgba(46,229,157,.4)}
+.chip:hover{background:rgba(46,229,157,.08)}
+.notice.l2{box-shadow:0 0 20px rgba(255,95,95,.18)}
+.live{position:relative;margin:4px 0 14px;padding:12px 14px 6px;border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.25)}
+.live-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:.85rem}
+.live-head .big{font-family:var(--mono);font-size:1.5rem;font-weight:600;color:var(--ink)}
+.live svg{display:block;width:100%;height:auto;overflow:visible}
+.live .gl{stroke:rgba(255,255,255,.06)} .live .axis{fill:var(--muted);font:11px var(--body)}
+.live .norm{stroke:var(--muted);stroke-dasharray:4 4;stroke-width:1.5}
+.live .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 0 6px currentColor)}
+.live .draw{stroke-dasharray:2000;stroke-dashoffset:2000;animation:draw 1.1s ease-out forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.live .dot{filter:drop-shadow(0 0 6px currentColor)} .live .ring{transform-box:fill-box;transform-origin:center;animation:ring 1.8s ease-out infinite}
+@keyframes ring{from{transform:scale(1);opacity:.7}to{transform:scale(3.2);opacity:0}}
+.live .xh{stroke:rgba(255,255,255,.35);stroke-width:1}
+.tip{position:absolute;pointer-events:none;background:rgba(10,14,14,.92);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:6px 9px;font-size:.8rem;white-space:nowrap;transform:translate(-50%,-115%);backdrop-filter:blur(6px)}
+.tip b{font-family:var(--mono)}
+.alerts li:first-child{animation:slidein .5s ease-out}
+@keyframes slidein{from{opacity:0;transform:translateY(-10px)}}
+/* ---------- hero + KPI strip ---------- */
+.top{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,2fr);gap:16px;margin-bottom:16px}
+@media (max-width:1100px){.top{grid-template-columns:minmax(0,1fr)}}
+.hero{position:relative;overflow:hidden;border-radius:18px;padding:20px 22px;border:1px solid rgba(46,229,157,.25);
+  background:radial-gradient(420px 220px at 85% -10%,rgba(46,229,157,.22),transparent 70%),linear-gradient(180deg,rgba(255,255,255,.04),transparent),var(--surface)}
+.hero.l1{border-color:rgba(245,181,68,.4);background:radial-gradient(420px 220px at 85% -10%,rgba(245,181,68,.25),transparent 70%),linear-gradient(180deg,rgba(255,255,255,.04),transparent),var(--surface)}
+.hero.l2{border-color:rgba(255,95,95,.5);background:radial-gradient(420px 220px at 85% -10%,rgba(255,95,95,.28),transparent 70%),linear-gradient(180deg,rgba(255,255,255,.04),transparent),var(--surface);animation:alarm 1.6s ease-in-out infinite}
+.hero-tag{display:inline-flex;align-items:center;gap:6px;font:600 .7rem var(--body);letter-spacing:.08em;text-transform:uppercase;border-radius:999px;padding:3px 10px;border:1px solid currentColor;color:var(--accent)}
+.hero.l1 .hero-tag{color:var(--watch)} .hero.l2 .hero-tag{color:var(--major)}
+.hero-tag::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor;animation:pulse 1.6s infinite}
+.hero-big{font:600 3.4rem/1 var(--mono);letter-spacing:-.04em;margin:16px 0 4px}
+.hero-big small{font:500 1rem var(--body);color:var(--muted);letter-spacing:0;margin-left:6px}
+.hero-line{font-size:1rem;font-weight:500;margin:6px 0 0}
+.hero-sub{font-size:.84rem;color:var(--muted);margin:4px 0 0}
+.hero-btn{margin-top:14px}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-radius:18px;border:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01)),var(--surface);overflow:hidden}
+@media (max-width:800px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{padding:18px 18px 16px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:4px;justify-content:center}
+.kpi:first-child{border-left:0}
+.kpi .k{font-size:.78rem;color:var(--muted)}
+.kpi .v{font:600 2rem/1.1 var(--mono);letter-spacing:-.03em}
+.kpi .v small{font:500 .8rem var(--body);color:var(--muted);margin-left:4px;letter-spacing:0}
+.kpi .s{font-size:.74rem;color:var(--muted)}
+.kpi .v.ok{color:var(--accent);text-shadow:0 0 18px rgba(46,229,157,.35)}
+.kpi .v.warn{color:var(--watch)} .kpi .v.bad{color:var(--major)}
+.livewrap{display:grid;grid-template-columns:minmax(0,3fr) minmax(220px,1fr);gap:14px;margin:4px 0 0}
+@media (max-width:900px){.livewrap{grid-template-columns:minmax(0,1fr)}}
+.livewrap .live{margin:0}
+.gauge{border:1px solid var(--line);border-radius:12px;background:rgba(0,0,0,.25);padding:12px 14px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.gauge svg{width:100%;max-width:230px;height:auto;overflow:visible}
+.gauge .g-v{font:600 1.9rem var(--mono);letter-spacing:-.03em;margin-top:-34px}
+.gauge .g-k{font-size:.78rem;color:var(--muted)}
+.gauge .tick{stroke:rgba(255,255,255,.18);stroke-width:1.5}
+.gauge .arc{fill:none;stroke-width:12;stroke-linecap:round;filter:drop-shadow(0 0 8px currentColor);transition:stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1)}
+.gauge .trk{fill:none;stroke:rgba(255,255,255,.06);stroke-width:12;stroke-linecap:round}
+/* ---------- agent screen styles ---------- */
+#view-agent h2{display:flex;align-items:center;gap:8px}
+.livedot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:var(--glow);animation:pulse 2s infinite}
+#aStatus{display:flex;align-items:center;gap:8px}
+#aStatus.busy::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid rgba(46,229,157,.25);border-top-color:var(--accent);animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.card{position:relative;padding:12px 14px;animation:msgin .3s ease-out both}
+.card:hover{transform:translateY(-1px)}
+.card .badge{display:inline-block;font:600 .68rem var(--body);text-transform:uppercase;letter-spacing:.06em;color:var(--accent-ink);background:var(--accent);border-radius:999px;padding:2px 8px;margin-left:6px;box-shadow:var(--glow)}
+.meter{height:5px;border-radius:5px;background:rgba(255,255,255,.06);margin:8px 0 6px;overflow:hidden}
+.meter span{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#18C484,#2EE59D);box-shadow:0 0 10px rgba(46,229,157,.5);animation:grow .6s ease-out both}
+@keyframes grow{from{width:0!important}}
+.team{display:inline-block;font-size:.74rem;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin:2px 4px 0 0}
+.art{margin-top:14px;border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:rgba(0,0,0,.2);animation:msgin .3s ease-out both}
+.art-head h3{margin:4px 0 6px;font-size:1.05rem}
+.sec{margin:16px 0 8px;font:600 .72rem var(--body);text-transform:uppercase;letter-spacing:.08em;color:var(--accent)}
+.tl{list-style:none;margin:0;padding:0;counter-reset:t}
+.tl .grp{margin:12px 0 6px;font-size:.78rem;font-weight:600;color:var(--muted)}
+.tl .grp:first-child{margin-top:0}
+.tl .st{counter-increment:t;position:relative;padding:0 0 10px 34px;font-size:.88rem}
+.tl .st::before{content:counter(t);position:absolute;left:0;top:-1px;width:22px;height:22px;border-radius:50%;background:rgba(46,229,157,.12);border:1px solid rgba(46,229,157,.35);color:var(--accent);font:600 .72rem var(--mono);display:grid;place-items:center}
+.tl .st::after{content:"";position:absolute;left:11px;top:23px;bottom:2px;width:1px;background:rgba(46,229,157,.2)}
+.tl .st.last::after{display:none}
+.aibtn{display:inline-flex;align-items:center;gap:8px;margin-top:14px}
+.ai{white-space:normal}
+.ai .h{margin:12px 0 4px;font:600 .72rem var(--body);text-transform:uppercase;letter-spacing:.08em;color:var(--accent)}
+.ai .h:first-child{margin-top:0}
+.ai p{margin:0 0 4px;font-size:.88rem}
+/* ---------- chat ---------- */
+.phone{max-width:480px;border-radius:28px;background:linear-gradient(180deg,#0B0F10,#090C0D)}
+.phone-head{background:rgba(255,255,255,.02);padding:14px 16px}
+.ava{width:38px;height:38px;background:linear-gradient(135deg,#2EE59D,#0FA36B);font-size:.85rem;position:relative}
+.ava::after{content:"";position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid #0B0F10}
+.online{display:flex;margin:1px 0;align-items:center;gap:6px;font-size:.75rem;color:var(--accent)}
+.phone-body{height:560px;gap:12px;padding:16px;scroll-behavior:smooth}
+.phone-body>*,#cThread>*{animation:msgin .35s ease-out both}
+@keyframes msgin{from{opacity:0;transform:translateY(8px)}}
+.bot{border:1px solid var(--line);line-height:1.5}
+.me{background:linear-gradient(135deg,#2EE59D,#18C484)}
+.bot.warn{border-color:rgba(245,181,68,.45);background:linear-gradient(90deg,var(--watch-bg),var(--surface) 70%);padding-left:14px}
+.bot.warn::before{content:"⚠ ";color:var(--watch)}
+.bot.info{border-color:rgba(46,229,157,.3);background:rgba(46,229,157,.06)}
+.chips{flex-direction:row;flex-wrap:wrap}
+.chip{font-size:.84rem;padding:7px 12px;transition:background .15s,transform .15s}
+.chip:hover{transform:translateY(-1px)}
+.kb{display:inline-block;font:600 .7rem var(--mono);color:var(--accent);background:rgba(46,229,157,.1);border:1px solid rgba(46,229,157,.3);border-radius:6px;padding:1px 6px;margin-left:4px;vertical-align:middle}
+.checks{list-style:none;margin:8px 0 2px;padding:0;display:flex;flex-direction:column;gap:5px}
+.checks li{position:relative;padding-left:22px;font-size:.88rem}
+.checks li::before{content:"✓";position:absolute;left:0;top:0;width:16px;height:16px;border-radius:50%;background:rgba(46,229,157,.15);color:var(--accent);font-size:.68rem;display:grid;place-items:center;margin-top:2px}
+.fix{border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.03),transparent),var(--surface)}
+.fix ul{list-style:none;padding:0}
+.fix li{position:relative;padding-left:20px;margin-top:4px}
+.fix li::before{content:"✓";position:absolute;left:0;color:var(--accent);font-size:.8rem}
+.explain{margin-top:10px;display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(46,229,157,.4);background:rgba(46,229,157,.08);color:var(--accent);border-radius:999px;padding:6px 12px;font-size:.82rem;font-weight:600}
+.explain:hover{background:rgba(46,229,157,.16);box-shadow:var(--glow)}
+.ans .lead-in{margin:0 0 8px}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s;display:flex;flex-direction:column;gap:6px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:24px 1fr;gap:8px;align-items:start;font-size:.88rem;background:rgba(255,255,255,.025);border:1px solid var(--line);border-radius:10px;padding:7px 9px}
+.steps li::before{content:counter(s);width:22px;height:22px;border-radius:50%;background:rgba(46,229,157,.15);color:var(--accent);font:600 .75rem var(--mono);display:grid;place-items:center}
+.ans .foot{margin:8px 0 0;font-size:.82rem;color:var(--muted)}
+.srcline{display:block;margin-top:10px;font-size:.75rem;color:var(--muted)}
+.typing{display:inline-flex;gap:4px;align-items:center;padding:12px 14px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:bounce 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+.typing span{margin-left:8px;font-size:.78rem;color:var(--muted)}
+@keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-5px);opacity:1}}
+.phone-input{padding:12px;gap:8px;background:transparent}
+.phone-input input{border-radius:999px;padding:10px 16px;background:var(--surface-2)}
+.phone-input button{border-radius:999px;width:42px;height:42px;padding:0;display:grid;place-items:center;font-size:1.1rem}
+.agent-bar{background:transparent;padding:0 14px 14px}
+#cAgent{border-radius:999px;font-size:.82rem}
+.notice{display:flex;gap:10px;align-items:flex-start;border-radius:14px}
+.notice.l2::before{content:"";flex:none;width:9px;height:9px;margin-top:6px;border-radius:50%;background:var(--major);box-shadow:0 0 10px var(--major);animation:pulse 1.4s infinite}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:8px}
 </style>
 </head>
 <body>
@@ -134,6 +317,15 @@ textarea{min-height:150px;resize:vertical}
     <button id="resetBtn" type="button" class="ghost">Reset</button>
     <span class="refresh" id="dashRefresh"></span>
   </div>
+  <div class="top">
+    <div class="hero" id="hero"><span class="hero-tag" id="heroTag">All clear</span><div class="hero-big" id="heroBig">6<small>of 6 offices normal</small></div><p class="hero-line" id="heroLine"></p><p class="hero-sub" id="heroSub"></p><div id="heroBtn"></div></div>
+    <div class="kpis" id="kpis"></div>
+  </div>
+  <div class="panel" style="margin-bottom:16px">
+      <h2 id="dTitle">Office</h2><p class="hint" id="dSub"></p>
+      <div class="livewrap"><div class="live" id="live"><div class="live-head"><span><span class="muted">Calls in the last 15 minutes, past hour</span></span><span><span class="big" id="liveNow">0</span> <span class="muted" id="liveNorm"></span></span></div><div id="liveSvg"></div><div class="tip" id="liveTip" hidden></div><div id="liveBars"></div></div>
+      <div class="gauge"><div id="gaugeSvg"></div><div class="g-v" id="gaugeV">1.0×</div><div class="g-k" id="gaugeK">calls vs normal, last 15 min</div></div></div>
+  </div>
   <div class="grid">
     <div class="panel">
       <h2>Calls by office, last 15 minutes</h2>
@@ -142,7 +334,7 @@ textarea{min-height:150px;resize:vertical}
     </div>
     <div class="panel"><h2>Alerts</h2><ol id="alerts" class="alerts"></ol></div>
     <div class="panel">
-      <h2 id="dTitle">Office</h2><p class="hint" id="dSub"></p>
+      <h2>Details: <span id="dTitle2"></span></h2>
       <div class="split">
         <div><h3>What people are calling about</h3><div id="topics"></div></div>
         <div><h3>Latest calls</h3><ol id="calls" class="calls"></ol></div>
@@ -169,7 +361,7 @@ textarea{min-height:150px;resize:vertical}
       <div class="row"><span></span><div><button id="submitBtn" type="button" class="primary">Submit ticket</button> <span id="submitMsg" class="small muted"></span></div></div>
     </div>
     <div class="panel">
-      <h2>Knowledge suggestions</h2>
+      <h2><span class="livedot" aria-hidden="true"></span>Knowledge suggestions</h2>
       <div id="aOutage"></div>
       <p class="refresh" id="aStatus" aria-live="polite">Start typing the short description.</p>
       <div id="aChange"></div>
@@ -186,7 +378,7 @@ textarea{min-height:150px;resize:vertical}
     <span class="refresh" id="chatRefresh"></span>
   </div>
   <div class="phone">
-    <div class="phone-head"><span class="ava" aria-hidden="true">IT</span><div><strong>IT Help</strong><div class="small muted" id="cWho"></div></div></div>
+    <div class="phone-head"><span class="ava" aria-hidden="true">IT</span><div><strong>IT Help</strong><div class="online">● Online · answers from approved IT articles</div><div class="small muted" id="cWho"></div></div></div>
     <div class="phone-body" id="cBody">
       <div id="cBanner"></div>
       <p class="bot">Hi! Tap what matches your problem, or describe it below.</p>
@@ -196,7 +388,7 @@ textarea{min-height:150px;resize:vertical}
       <div id="cFixes"></div>
       <div id="cThread" style="display:flex;flex-direction:column;gap:8px" aria-live="polite"></div>
     </div>
-    <form id="cForm" class="phone-input"><input id="cIn" autocomplete="off" placeholder="Describe your issue" aria-label="Describe your issue"><button class="primary" type="submit">Send</button></form>
+    <form id="cForm" class="phone-input"><input id="cIn" autocomplete="off" placeholder="Describe your issue" aria-label="Describe your issue"><button class="primary" type="submit" aria-label="Send">➤</button></form>
     <div class="agent-bar"><button type="button" class="ghost" id="cAgent">Talk to an agent</button><span id="cWait" class="muted"></span></div>
   </div>
 </section>
@@ -220,6 +412,7 @@ function show(){
   if (name === "chat") refreshChat(true);
 }
 window.addEventListener("hashchange", show);
+window.addEventListener("resize", () => { if (S && S.snapshot){ lcDrawn = selected; const st = S.snapshot.regions[selected]; liveChart(st); perMinBars(st); } });
 
 /* ---------- polling ---------- */
 async function poll(){
@@ -250,20 +443,122 @@ function spark(st){
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${y(base)}" y2="${y(base)}" stroke="currentColor" stroke-opacity=".4" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
+/* ---------- live chart (selected office) ---------- */
+let LC = null, lcDrawn = null;
+const LVLCOLOR = ["var(--calm)", "var(--watch)", "var(--major)"];
+function liveChart(st){
+  const d = st.roll || [], n = d.length; if (!n) return;
+  const W = Math.max(420, Math.round($("liveSvg").clientWidth || 640)), H = 150, L = 30, R = 10, T = 10, B = 22;
+  const max = Math.max(st.rollExp * 2, ...d, 4) * 1.1;
+  const x = i => L + (n === 1 ? 0 : i / (n - 1)) * (W - L - R), y = v => T + (1 - v / max) * (H - T - B);
+  const pts = d.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const col = LVLCOLOR[st.level], ticks = [0, Math.round(max / 2), Math.round(max * 0.95)];
+  const fresh = lcDrawn !== selected; lcDrawn = selected;
+  LC = {st, x, y, n, W, H, L, R};
+  $("liveSvg").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Calls in the last 15 minutes for ${esc(selected)} over the past hour; now ${d[n-1]}, normal about ${Math.round(st.rollExp)}" style="color:${col}">
+    <defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".35"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+    ${ticks.map(t => `<line class="gl" x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}"/><text class="axis" x="${L-6}" y="${y(t)+4}" text-anchor="end">${t}</text>`).join("")}
+    <polygon points="${x(0)},${y(0)} ${pts} ${x(n-1)},${y(0)}" fill="url(#lg)"/>
+    <line class="norm" x1="${L}" x2="${W-R}" y1="${y(st.rollExp)}" y2="${y(st.rollExp)}"/>
+    <text class="axis" x="${L+6}" y="${y(st.rollExp)+14}" text-anchor="start">normal ≈ ${Math.round(st.rollExp)}</text>
+    <polyline class="ln${fresh ? " draw" : ""}" points="${pts}" stroke="currentColor"/>
+    <circle class="ring" cx="${x(n-1)}" cy="${y(d[n-1])}" r="4" fill="currentColor"/>
+    <circle class="dot" cx="${x(n-1)}" cy="${y(d[n-1])}" r="4.5" fill="currentColor" stroke="var(--surface)" stroke-width="2"/>
+    <text class="axis" x="${L}" y="${H-4}">${esc(st.rollT[0])}</text><text class="axis" x="${(L+W-R)/2}" y="${H-4}" text-anchor="middle">${esc(st.rollT[Math.floor(n/2)])}</text><text class="axis" x="${W-R}" y="${H-4}" text-anchor="end">now</text>
+    <line class="xh" id="liveXh" y1="${T}" y2="${H-B}" visibility="hidden"/>
+    <rect id="liveHit" x="${L}" y="0" width="${W-L-R}" height="${H}" fill="transparent"/></svg>`;
+  countTo($("liveNow"), d[n-1]);
+  $("liveNorm").textContent = `usually ${Math.round(st.rollExp)}`;
+}
+$("liveSvg").addEventListener("mousemove", e => {
+  if (!LC || e.target.id !== "liveHit") return;
+  const svg = e.currentTarget.querySelector("svg"), r = svg.getBoundingClientRect(), k = LC.W / r.width;
+  const px = (e.clientX - r.left) * k, i = Math.max(0, Math.min(LC.n - 1, Math.round((px - LC.L) / (LC.W - LC.L - LC.R) * (LC.n - 1))));
+  const xh = $("liveXh"); xh.setAttribute("x1", LC.x(i)); xh.setAttribute("x2", LC.x(i)); xh.setAttribute("visibility", "visible");
+  const tip = $("liveTip"), box = $("live").getBoundingClientRect();
+  tip.hidden = false; tip.innerHTML = `${esc(LC.st.rollT[i])} · <b>${LC.st.roll[i]}</b> calls <span class="muted">(usually ${Math.round(LC.st.rollExp)})</span>`;
+  tip.style.left = (r.left - box.left + LC.x(i) / k) + "px"; tip.style.top = (r.top - box.top + LC.y(LC.st.roll[i]) / k) + "px";
+});
+$("liveSvg").addEventListener("mouseleave", () => { $("liveTip").hidden = true; const xh = $("liveXh"); if (xh) xh.setAttribute("visibility", "hidden"); });
+
+/* ---------- hero, KPIs, gauge, per-minute bars ---------- */
+function renderTop(){
+  const R = S.snapshot.regions, names = Object.keys(R), st = S.stats || {};
+  const ratio = r => R[r].total / Math.max(R[r].exp, 1);
+  const worst = names.slice().sort((a, b) => R[b].level - R[a].level || ratio(b) - ratio(a))[0];
+  const w = R[worst], normal = names.filter(r => R[r].level === 0).length, lvl = w.level;
+  $("hero").className = "hero l" + lvl;
+  $("heroTag").textContent = lvl === 2 ? "Likely incident" : lvl === 1 ? "Watch" : "All clear";
+  if (lvl === 0){
+    $("heroBig").innerHTML = `${normal}<small>of ${names.length} offices normal</small>`;
+    $("heroLine").textContent = "Call volume is within the usual range everywhere.";
+    $("heroSub").textContent = `Checked every 2 minutes · last check ${S.snapshot.asOf}`;
+    $("heroBtn").innerHTML = "";
+  } else {
+    const lead = w.cats.find(c => c.c === w.lead) || {obs: w.total, exp: w.exp, rare: 0};
+    $("heroBig").innerHTML = `${lead.obs}<small>${esc(w.lead)} calls in ${esc(worst)}</small>`;
+    $("heroLine").textContent = `Usually ${fmt(lead.exp)} in 15 minutes${lead.rare ? ` · ${lead.rare} from people who rarely call` : ""}.`;
+    $("heroSub").textContent = w.banner ? "Employee chat banner is published." : "Employees won’t see a notice until someone publishes the chat banner.";
+    $("heroBtn").innerHTML = worst !== selected ? `<button type="button" class="ghost hero-btn" data-r="${esc(worst)}">Show ${esc(worst)}</button>` : "";
+  }
+  const det = st.last_detect == null ? "–" : st.last_detect;
+  $("kpis").innerHTML = [
+    ["Calls today", `${st.calls ?? 0}`, "since 07:00", ""],
+    ["Offices normal", `${normal}<small>/ ${names.length}</small>`, normal === names.length ? "no active alerts" : `${names.length - normal} on alert`, normal === names.length ? "ok" : (lvl === 2 ? "bad" : "warn")],
+    ["Alerts raised", `${(st.watch ?? 0) + (st.likely ?? 0)}`, `${st.likely ?? 0} likely · ${st.watch ?? 0} watch`, ""],
+    ["Outages caught", `${st.caught ?? 0}<small>/ ${st.outages ?? 0}</small>`, "simulated today", st.outages && st.caught === st.outages ? "ok" : ""],
+    ["Time to detect", `${det}<small>${det === "–" ? "" : "min"}</small>`, "last outage, to Likely incident", ""],
+  ].map(([k, v, sub, cls]) => `<div class="kpi"><span class="k">${k}</span><span class="v ${cls}">${v}</span><span class="s">${sub}</span></div>`).join("");
+}
+$("hero").addEventListener("click", e => { const b = e.target.closest("[data-r]"); if (b){ selected = b.dataset.r; renderDashboard(); } });
+
+function gauge(st){
+  const ratio = st.total / Math.max(st.exp, 1), f = Math.min(ratio, 5) / 5;
+  const cx = 110, cy = 105, r = 86, len = Math.PI * r, col = LVLCOLOR[st.level];
+  const ticks = Array.from({length: 21}, (_, i) => { const a = Math.PI * (1 - i / 20), r1 = r + 12, r2 = r + (i % 5 ? 16 : 20);
+    return `<line class="tick" x1="${(cx + r1 * Math.cos(a)).toFixed(1)}" y1="${(cy - r1 * Math.sin(a)).toFixed(1)}" x2="${(cx + r2 * Math.cos(a)).toFixed(1)}" y2="${(cy - r2 * Math.sin(a)).toFixed(1)}"/>`; }).join("");
+  const arc = `M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`;
+  const prev = Number($("gaugeSvg").dataset.f ?? 0); $("gaugeSvg").dataset.f = f;
+  $("gaugeSvg").innerHTML = `<svg viewBox="0 0 220 120" style="color:${col}" aria-hidden="true">${ticks}
+    <path class="trk" d="${arc}"/><path class="arc" id="gArc" d="${arc}" stroke="currentColor" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${(len * (1 - prev)).toFixed(1)}"/>
+    <text x="${cx - r}" y="${cy + 16}" fill="var(--muted)" font-size="10" text-anchor="middle">0×</text><text x="${cx + r}" y="${cy + 16}" fill="var(--muted)" font-size="10" text-anchor="middle">5×+</text></svg>`;
+  requestAnimationFrame(() => requestAnimationFrame(() => { const a = $("gArc"); if (a) a.style.strokeDashoffset = len * (1 - f); }));
+  $("gaugeV").textContent = `${ratio.toFixed(1)}×`; $("gaugeV").style.color = st.level ? col : "var(--ink)";
+  $("gaugeK").textContent = `${st.total} calls vs about ${Math.round(st.exp)} normal, last 15 min`;
+}
+
+function perMinBars(st){
+  const d = st.perMin || [], n = d.length; if (!n) return;
+  const W = Math.max(420, Math.round($("liveBars").clientWidth || 640)), H = 34, L = 30, R = 10, bw = (W - L - R) / n, max = Math.max(4, ...d);
+  $("liveBars").innerHTML = `<svg viewBox="0 0 ${W} ${H + 14}" style="display:block;width:100%;height:auto;color:${LVLCOLOR[st.level]}" role="img" aria-label="Calls per minute, past hour">
+    ${d.map((v, i) => { const h = Math.max(1.5, v / max * H); return `<rect x="${(L + i * bw + 1).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="currentColor" opacity="${(0.25 + 0.75 * (i / n)).toFixed(2)}"><title>${esc(st.rollT[i] || "")}: ${v} calls</title></rect>`; }).join("")}
+    <text x="${L}" y="${H + 12}" fill="var(--muted)" font-size="10">calls per minute</text></svg>`;
+}
+
+function countTo(el, to){
+  const from = Number(el.dataset.v ?? to); el.dataset.v = to;
+  if (from === to){ el.textContent = to; return; }
+  const t0 = performance.now(), dur = 450;
+  const step = now => { const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+    el.textContent = Math.round(from + (to - from) * e); if (p < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+
 function renderDashboard(){
   const R = S.snapshot.regions;
   for (const t of $("tiles").children){
     const st = R[t.dataset.r], l = st.level;
     t.className = `tile l${l}${t.dataset.r === selected ? " sel" : ""}`;
     const p = t.querySelector(".pill"); p.className = "pill l" + l; p.textContent = LVL[l];
-    t.querySelector(".num").textContent = st.total;
+    countTo(t.querySelector(".num"), st.total);
     t.querySelector(".u").textContent = `calls, usually about ${Math.round(st.exp)}`;
     t.querySelector(".sp").innerHTML = spark(st);
     const top = l > 0 ? st.cats[0] : st.cats.slice().sort((a, b) => b.obs - a.obs)[0];
     t.querySelector(".lead").textContent = !top ? "" : l > 0 ? `${top.c}: ${top.obs} calls, usually ${fmt(top.exp)}` : `Most calls: ${top.c} (${top.obs})`;
   }
   const st = R[selected];
-  $("dTitle").textContent = selected;
+  $("dTitle").textContent = selected; $("dTitle2").textContent = selected;
+  liveChart(st); gauge(st); perMinBars(st); renderTop();
   $("dSub").textContent = `${LVL[st.level]}. ${st.total} calls in the last 15 minutes, usually about ${Math.round(st.exp)}. As of ${S.snapshot.asOf}.`;
   const rows = st.cats.slice().sort((a, b) => b.obs - a.obs || b.exp - a.exp).slice(0, 8);
   const max = Math.max(5, ...rows.map(r => Math.max(r.obs, r.exp)));
@@ -321,12 +616,13 @@ function renderAgentOutage(){
 async function agentRefresh(){
   const t = ticket();
   if (t.short_description.trim().length < 4){ $("aStatus").textContent = "Start typing the short description."; $("aCards").innerHTML = ""; $("aChange").innerHTML = ""; aTop = null; return; }
-  const my = ++aSeq; $("aStatus").textContent = "Searching the knowledge base…";
-  let d; try { d = await post("/suggest", t); } catch(e){ $("aStatus").textContent = e.message; return; }
+  const my = ++aSeq; $("aStatus").textContent = "Searching the knowledge base…"; $("aStatus").classList.add("busy");
+  let d; try { d = await post("/suggest", t); } catch(e){ $("aStatus").classList.remove("busy"); $("aStatus").textContent = e.message; return; }
   if (my !== aSeq) return;
+  $("aStatus").classList.remove("busy");
   if (!d.matches.length){
     $("aStatus").textContent = "No confident match.";
-    $("aCards").innerHTML = `<div class="gap"><strong>No KB article covers this yet.</strong> Troubleshoot and escalate as usual, and record what fixed it so it can become a new article after review.${d.best_unconfident ? `<div class="small muted" style="margin-top:4px">Closest: ${esc(d.best_unconfident.kb)} ${esc(d.best_unconfident.title)} (${Math.round(d.best_unconfident.similarity * 100)}%, below the ${Math.round(d.threshold * 100)}% bar)</div>` : ""}</div>`;
+    $("aCards").innerHTML = `<div class="gap"><strong>No KB article covers this yet.</strong> Troubleshoot and escalate as usual, and record what fixed it so it can become a new article after review.${d.best_unconfident ? `<div class="small muted" style="margin-top:4px">Closest: ${esc(d.best_unconfident.kb)} ${esc(d.best_unconfident.title)} (${Math.round(d.best_unconfident.score * 100)}%, below the ${Math.round(d.threshold * 100)}% bar)</div>` : ""}</div>`;
     if (aTop) $("aChange").innerHTML = `<div class="change">The details no longer match ${esc(aTop)}.</div>`;
     aTop = null; return;
   }
@@ -334,22 +630,42 @@ async function agentRefresh(){
   $("aChange").innerHTML = aTop && aTop !== top ? `<div class="change">Updated as you typed: <strong>${esc(top)}</strong> now fits better than ${esc(aTop)}.</div>` : (aTop ? $("aChange").innerHTML : "");
   aTop = top;
   $("aStatus").textContent = `${d.matches.length} matching article${d.matches.length > 1 ? "s" : ""}. Select one to see the steps.`;
-  $("aCards").innerHTML = d.matches.map((x, i) => `<button type="button" class="card${i === 0 ? " best" : ""}" data-kb="${esc(x.kb)}"><div class="card-top"><span>${esc(x.kb)}${i === 0 ? ", best match" : ""}</span><span>${Math.round(x.similarity * 100)}%</span></div><div class="card-title">${esc(x.title)}</div><div class="small muted">Owning team: ${esc(x.owning_team || "not listed")}</div></button>`).join("");
+  $("aCards").innerHTML = d.matches.map((x, i) => { const pct = Math.round(x.score * 100);
+    return `<button type="button" class="card${i === 0 ? " best" : ""}" data-kb="${esc(x.kb)}" style="animation-delay:${i * 70}ms"><div class="card-top"><span><span class="kb" style="margin:0">${esc(x.kb)}</span>${i === 0 ? `<span class="badge">Best match</span>` : ""}${x.strong_code_match ? `<span class="team" style="margin-left:6px">exact error match</span>` : ""}</span><span style="font-family:var(--mono)">${pct}%</span></div><div class="card-title">${esc(x.title)}</div><div class="meter"><span style="width:${Math.max(pct, 3)}%"></span></div><span class="team">Owner: ${esc(x.owning_team || "not listed")}</span></button>`; }).join("");
+}
+
+function formatAgent(text, sources){
+  let html = "", inSteps = false;
+  for (const raw of String(text).split(/\n+/)){
+    const l = raw.trim(); if (!l) continue;
+    const head = l.match(/^([A-Z][A-Za-z ,()/-]{2,60}):\s*(.*)$/), num = l.match(/^\d+[.)]\s*(.*)$/);
+    if (num){ if (!inSteps){ html += `<ol class="steps">`; inSteps = true; } html += `<li><span>${esc(num[1])}</span></li>`; continue; }
+    if (inSteps){ html += `</ol>`; inSteps = false; }
+    if (head && !/^(KB\d|http)/.test(l)){ html += `<div class="h">${esc(head[1])}</div>${head[2] ? `<p>${esc(head[2])}</p>` : ""}`; }
+    else html += `<p>${esc(l)}</p>`;
+  }
+  if (inSteps) html += `</ol>`;
+  return `<div class="ai">${html}${sources && sources.length ? `<span class="srcline">Sources: ${sources.map(k => `<span class="kb">${esc(k)}</span>`).join(" ")} · written by AI from approved articles</span>` : ""}</div>`;
 }
 
 async function showArticle(kb){
   const r = await fetch("/kb/" + encodeURIComponent(kb));
   if (!r.ok){ $("aArticle").innerHTML = `<p class="empty">Couldn’t load ${esc(kb)}.</p>`; return; }
   const a = await r.json(), s = a.sections;
-  const list = (items, tag) => items.length ? `<${tag}>${items.map(i => `<li>${esc(i)}</li>`).join("")}</${tag}>` : `<p class="empty">Not listed.</p>`;
-  $("aArticle").innerHTML = `<div class="article"><hr style="border:0;border-top:1px solid var(--line);margin:12px 0">
-    <div class="small muted">${esc(a.id)}, last updated ${esc(a.meta["Last updated"] || "")}</div><h3 style="margin-top:2px">${esc(a.meta.Title)}</h3>
-    <h3>Steps to resolve</h3>${list(s["Steps to resolve"], "ol")}<h3>Workarounds</h3>${list(s["Workarounds if the steps do not work"], "ul")}
-    <h3>Team responsible</h3>${list(s["Team responsible"], "ul")}
-    <p><button type="button" class="primary" id="aAi">Summarize the fix for this ticket (AI)</button></p><div id="aAiOut"></div></div>`;
+  const steps = s["Steps to resolve"] || [];
+  const isGroup = l => l.length < 45 && !/[.:]$/.test(l);          // e.g. "Service Desk (Tier 1)"
+  const stepsHtml = steps.length ? `<ol class="tl">${steps.map((l, i) => isGroup(l) ? `<li class="grp">${esc(l)}</li>`
+      : `<li class="st${i === steps.length - 1 || isGroup(steps[i + 1] || "") ? " last" : ""}">${esc(l)}</li>`).join("")}</ol>` : `<p class="empty">Not listed.</p>`;
+  const wk = s["Workarounds if the steps do not work"] || [];
+  const teams = (s["Team responsible"] || []).map(l => `<span class="team">${esc(l)}</span>`).join("");
+  $("aArticle").innerHTML = `<div class="art"><div class="art-head"><span class="kb" style="margin:0">${esc(a.id)}</span> <span class="small muted">Last updated ${esc(a.meta["Last updated"] || "")}</span>
+    <h3>${esc(a.meta.Title)}</h3>${teams}</div>
+    <div class="sec">Steps to resolve</div>${stepsHtml}
+    <div class="sec">Workarounds</div>${wk.length ? `<ul class="checks">${wk.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : `<p class="empty">Not listed.</p>`}
+    <button type="button" class="primary aibtn" id="aAi">✦ Summarize the fix for this ticket</button><div id="aAiOut"></div></div>`;
   $("aAi").addEventListener("click", async () => {
-    $("aAiOut").innerHTML = `<div class="ai">Writing steps from the matching articles…</div>`;
-    try { const d = await post("/answer", ticket()); $("aAiOut").innerHTML = `<div class="ai">${esc(d.answer)}${d.sources.length ? `\n\nSources: ${esc(d.sources.join(", "))}` : ""}</div>`; }
+    $("aAiOut").innerHTML = `<div class="ai"><span class="typing" style="padding:0"><i></i><i></i><i></i><span>Writing steps from the matching articles…</span></span></div>`;
+    try { const d = await post("/answer", ticket()); $("aAiOut").innerHTML = formatAgent(d.answer, d.sources); }
     catch(e){ $("aAiOut").innerHTML = `<div class="ai">The AI summary failed: ${esc(e.message)}. Check that Ollama is running.</div>`; }
   });
 }
@@ -382,33 +698,53 @@ async function refreshChat(force){
   $("cChips").innerHTML = d.questions.length ? d.questions.map(q => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("") : `<p class="empty">No recent questions.</p>`;
   $("cFixes").innerHTML = d.fixes.length ? d.fixes.map(fixCard).join("") : `<p class="empty">No matching articles for this office right now.</p>`;
 }
-const fixCard = f => `<div class="fix"><strong>${esc(f.title)}</strong><div class="small muted">${esc(f.kb)}</div>${f.workarounds.length ? `<ul>${f.workarounds.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}</div>`;
+const typing = label => { const el = document.createElement("div"); el.className = "bot typing";
+  el.innerHTML = `<i></i><i></i><i></i>${label ? `<span>${esc(label)}</span>` : ""}`; $("cThread").appendChild(el); scrollChat(); return el; };
+const scrollChat = () => { $("cBody").scrollTop = $("cBody").scrollHeight; };
+function formatAnswer(text, sources){
+  const lines = String(text).split(/\n+/).map(l => l.trim()).filter(Boolean);
+  const steps = [], intro = [], foot = [];
+  for (const l of lines){
+    const m = l.match(/^\d+[.)]\s*(.*)$/);
+    if (m) steps.push(m[1]); else if (steps.length) foot.push(l); else intro.push(l);
+  }
+  if (!steps.length) return `<div class="bot ans" style="white-space:pre-wrap">${esc(text)}</div>`;
+  return `<div class="bot ans">${intro.map(l => `<p class="lead-in">${esc(l).replace(/^(What(?:&#39;|')s happening:)/, "<strong>$1</strong>")}</p>`).join("")}
+    <ol class="steps">${steps.map(x => `<li><span>${esc(x)}</span></li>`).join("")}</ol>
+    ${foot.map(l => `<p class="foot">${esc(l)}</p>`).join("")}
+    ${sources && sources.length ? `<span class="srcline">Source: ${sources.map(k => `<span class="kb">${esc(k)}</span>`).join(" ")} · written by AI from the approved article</span>` : ""}</div>`;
+}
+const fixCard = f => `<div class="fix"><strong>${esc(f.title)}</strong> <span class="kb">${esc(f.kb)}</span>${f.workarounds.length ? `<ul>${f.workarounds.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}</div>`;
 
 async function ask(q){
   lastAsk = q;
   const th = $("cThread"); th.insertAdjacentHTML("beforeend", `<p class="me">${esc(q)}</p>`);
-  let d; try { d = await post("/api/chat", {region: $("cRegion").value, message: q}); }
-  catch(e){ th.insertAdjacentHTML("beforeend", `<p class="bot">${esc(e.message)}</p>`); return; }
+  const t = typing(); const wait = new Promise(r => setTimeout(r, 450));
+  let d; try { [d] = await Promise.all([post("/api/chat", {region: $("cRegion").value, message: q}), wait]); }
+  catch(e){ t.remove(); th.insertAdjacentHTML("beforeend", `<p class="bot">${esc(e.message)}</p>`); return; }
+  t.remove();
+  if (d.note) th.insertAdjacentHTML("beforeend", `<p class="bot info">${esc(d.note)}</p>`);
+  if (d.safety) th.insertAdjacentHTML("beforeend", `<p class="bot warn">${esc(d.safety)}</p>`);
   if (d.not_covered) th.insertAdjacentHTML("beforeend", `<p class="bot">I couldn’t find an approved article for that. Tap “Talk to an agent” and someone will help.</p>`);
-  else {
+  else if (d.fixes.length) {
     const f = d.fixes[0];
-    th.insertAdjacentHTML("beforeend", `<div class="bot">This looks like <strong>${esc(f.title)}</strong> (${esc(f.kb)}). Things you can try:${f.workarounds.length ? `<ul style="margin:4px 0;padding-left:1.2em">${f.workarounds.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : " none listed for employees."}<button type="button" class="linkbtn" data-explain="${esc(q)}">Explain it step by step (AI)</button></div>`);
+    th.insertAdjacentHTML("beforeend", `<div class="bot">This looks like <strong>${esc(f.title)}</strong><span class="kb">${esc(f.kb)}</span>${f.workarounds.length ? `<div class="small muted" style="margin-top:6px">Things you can try now:</div><ul class="checks">${f.workarounds.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : `<div class="small muted" style="margin-top:6px">No self-service steps listed for employees.</div>`}<button type="button" class="explain" data-explain="${esc(q)}">✦ Explain it step by step</button></div>`);
   }
-  $("cBody").scrollTop = $("cBody").scrollHeight;
+  scrollChat();
 }
 $("cChips").addEventListener("click", e => { const b = e.target.closest("[data-q]"); if (b) ask(b.dataset.q); });
 $("cThread").addEventListener("click", async e => { const b = e.target.closest("[data-explain]"); if (!b) return;
-  b.disabled = true; b.textContent = "Writing…";
+  b.remove(); const t = typing("Writing simple steps from the approved article…");
   try { const d = await post("/api/chat/explain", {region: $("cRegion").value, message: b.dataset.explain});
-    $("cThread").insertAdjacentHTML("beforeend", `<p class="bot" style="white-space:pre-wrap">${esc(d.answer)}</p>`); }
-  catch(err){ $("cThread").insertAdjacentHTML("beforeend", `<p class="bot">The AI explanation failed. Check that Ollama is running.</p>`); }
-  b.remove(); $("cBody").scrollTop = $("cBody").scrollHeight; });
+    t.remove(); $("cThread").insertAdjacentHTML("beforeend", formatAnswer(d.answer, d.sources)); }
+  catch(err){ t.remove(); $("cThread").insertAdjacentHTML("beforeend", `<p class="bot warn">The AI explanation failed. Check that Ollama is running.</p>`); }
+  scrollChat(); });
 $("cForm").addEventListener("submit", e => { e.preventDefault(); const v = $("cIn").value.trim(); if (v){ ask(v); $("cIn").value = ""; } });
 $("cRegion").addEventListener("change", () => { $("cThread").innerHTML = ""; chatKey = ""; refreshChat(true); });
 $("cAgent").addEventListener("click", async () => {
   try { const d = await post("/api/contact", {region: $("cRegion").value, text: lastAsk || "Needs help from an agent", source: "chat"});
     $("cWait").textContent = `In the queue. Estimated wait about ${d.queue_wait_min} min.`;
-    $("cThread").insertAdjacentHTML("beforeend", `<p class="bot">You’re in the queue. Your question and anything you tried here will be passed to the agent.</p>`);
+    $("cThread").insertAdjacentHTML("beforeend", `<p class="bot info">You’re in the queue. Your question and anything you tried here will be passed to the agent.</p>`);
   } catch(e){ $("cWait").textContent = e.message; }
 });
 

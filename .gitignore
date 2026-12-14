@@ -229,3 +229,6 @@ kb_articles.json
 .rerank_cache/
 easy_steps_cache.json
 tuning_results.csv
+
+# Interaction logs (contain what users typed)
+logs/
