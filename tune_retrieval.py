@@ -33,6 +33,18 @@ SIM_GRID = [round(0.40 + x * 0.025, 3) for x in range(17)]      # 0.40 .. 0.80
 FALSE_ACCEPT_COST = 2.0   # set with --false-accept-cost
 
 
+def forced(c):
+    """True if the pipeline would show this result regardless of score (an exact error-code hit).
+    Works with both versions of rag_pipeline: newer ones report strong_code_match, older ones only code_match."""
+    return bool(c["strong_code_match"]) if "strong_code_match" in c else bool(c.get("code_match"))
+
+
+def current_bar():
+    if hasattr(rp, "active_threshold"):
+        return rp.active_threshold()
+    return rp.MIN_RERANK if rp._get_ranker() else rp.MIN_SIMILARITY
+
+
 def load_questions():
     qs = json.loads(QUESTIONS.read_text(encoding="utf-8"))
     for q in qs:
@@ -53,7 +65,7 @@ def judge(runs, bar, field):
     """Outcome of every question if the confidence bar were `bar` on `field` ('rerank' or 'similarity')."""
     res = {"correct": 0, "wrong": 0, "missed": 0, "rejected_ok": 0, "false_accept": 0, "n_in": 0, "n_out": 0}
     for r in runs:
-        shown = [c for c in r["cands"] if c.get("strong_code_match") or (c[field] or 0) >= bar]
+        shown = [c for c in r["cands"] if forced(c) or (c[field] or 0) >= bar]
         if r["ok"]:
             res["n_in"] += 1
             if not shown:
@@ -95,7 +107,7 @@ def evaluate(qs, label):
     field = "rerank" if rp._get_ranker() else "similarity"
     (bar, res), table = best_bar(runs, field, RERANK_GRID if field == "rerank" else SIM_GRID)
     return {"label": label, "runs": runs, "field": field, "bar": bar, "res": res, "table": table,
-            "rank": ranking_quality(runs), "current": judge(runs, rp.active_threshold(), field), "secs": secs}
+            "rank": ranking_quality(runs), "current": judge(runs, current_bar(), field), "secs": secs}
 
 
 def reset_caches():
@@ -137,10 +149,10 @@ def write_report(main, sweep_rows):
          "| Bar | In-KB answered correctly | Wrong article shown | Missed (nothing shown) | Gaps/off-topic correctly empty | Net |",
          "| --- | --- | --- | --- | --- | --- |"]
     for b, r in main["table"]:
-        mark = " **(best)**" if b == main["bar"] else (" (current)" if abs(b - rp.active_threshold()) < 1e-9 else "")
+        mark = " **(best)**" if b == main["bar"] else (" (current)" if abs(b - current_bar()) < 1e-9 else "")
         L.append(f"| {b}{mark} | {r['correct']}/{r['n_in']} | {r['wrong']} | {r['missed']} | {r['rejected_ok']}/{r['n_out']} | {r['net']:g} |")
     const = "MIN_RERANK" if f == "rerank" else "MIN_SIMILARITY"
-    L += ["", f"**Current bar {rp.active_threshold()}:** {cur['correct']}/{cur['n_in']} answered correctly, "
+    L += ["", f"**Current bar {current_bar()}:** {cur['correct']}/{cur['n_in']} answered correctly, "
               f"{cur['false_accept']}/{cur['n_out']} gap/off-topic questions wrongly given an article.",
           f"**Recommended:** `{const} = {main['bar']}` — {res['correct']}/{res['n_in']} answered correctly, "
           f"{res['false_accept']}/{res['n_out']} wrongly given an article.", ""]
@@ -155,7 +167,7 @@ def write_report(main, sweep_rows):
         L.append("")
     L += ["## Questions that go wrong at the recommended bar", ""]
     for r in main["runs"]:
-        shown = [c for c in r["cands"] if c.get("strong_code_match") or (c[f] or 0) >= main["bar"]]
+        shown = [c for c in r["cands"] if forced(c) or (c[f] or 0) >= main["bar"]]
         top = r["cands"][0] if r["cands"] else None
         tops = f"{top['kb']} ({f} {top[f] or 0:.2f})" if top else "nothing"
         if r["ok"] and (not shown or shown[0]["kb"] not in r["ok"]):
@@ -175,7 +187,7 @@ def write_csv(main):
         for r in main["runs"]:
             for i, c in enumerate(r["cands"], 1):
                 w.writerow([r["q"], r["type"], r["expect"] or "", i, c["kb"], c["similarity"], c["keyword"], c["rerank"],
-                            c["code_match"], c.get("strong_code_match"), c["kb"] in r["ok"]])
+                            c.get("code_match"), c.get("strong_code_match"), c["kb"] in r["ok"]])
 
 
 def main():
