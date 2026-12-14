@@ -26,7 +26,7 @@ EMBED_MODEL = "nomic-embed-text"
 CHAT_MODEL = "llama3.2:3b"
 
 # When is a match good enough to show? (Tune with test questions; see SETUP.md.)
-MIN_RERANK = 0.30        # with the reranker installed: its relevance score, 0 to 1
+MIN_RERANK = 0.25        # with the reranker installed: its relevance score, 0 to 1
 MIN_SIMILARITY = 0.55    # without the reranker: vector similarity, 0 to 1
 # An exact error code from the question found in an article (e.g. 0xC0000234) also counts as confident.
 
@@ -34,6 +34,11 @@ FETCH_CHUNKS = 20        # chunks taken from each of vector and keyword search
 RERANK_CANDIDATES = 8    # articles sent to the reranker
 RRF_K = 60               # standard Reciprocal Rank Fusion constant
 RERANK_MODEL = "ms-marco-MiniLM-L-12-v2"
+CHUNK_SIZE = 900         # characters per chunk (re-run --build after changing)
+CHUNK_OVERLAP = 150
+SECOND_ARTICLE_MARGIN = 0.25   # the 2nd article goes to the LLM only if its score is this close to the 1st
+
+# All of the above can be tuned with tune_retrieval.py and eval_questions.json (see the top of that file).
 
 SECTIONS = ["Error messages", "Why this happens and why it comes back", "Team responsible",
             "Steps to resolve", "Workarounds if the steps do not work"]
@@ -113,7 +118,7 @@ def build_index():
         raise SystemExit(f"No KB articles (KB00001_....docx) found in {DOCS_DIR}")
 
     articles, chunks = {}, []
-    splitter = RecursiveCharacterTextSplitter(chunk_size=900, chunk_overlap=150)
+    splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
     for f in files:
         kb_id = re.match(r"KB\d{5}", f.stem).group(0)
         raw = Docx2txtLoader(str(f)).load()[0].page_content
@@ -184,6 +189,18 @@ def code_tokens(text):
     """Error-code-looking strings in a question: 0xC0000234, VPN-ERR-201, MFA_PROMPT_LOOP, NXDOMAIN, 4740."""
     found = re.findall(r"\b[A-Za-z0-9]+(?:[-_:][A-Za-z0-9]+)+\b|\b0x[0-9A-Fa-f]+\b|\b[A-Z]{6,}\b|\b\d{3,}\b", text or "")
     return {t.lower() for t in found if any(c.isdigit() for c in t) or "_" in t or t.isupper()}
+
+
+def is_strong_code(code):
+    """A code specific enough to trust on its own: letters AND digits (0xc0000234, vpn-err-201) or a
+    joined identifier (mfa_prompt_loop, eap-tls). Bare numbers (429, 403, 365) and plain capital words
+    (NXDOMAIN, OUTLOOK) still move an article up the list but must clear the score bar like anything else."""
+    has_digit, has_alpha = any(c.isdigit() for c in code), any(c.isalpha() for c in code)
+    return (has_digit and has_alpha) or bool(re.search(r"[a-z][-_][a-z]", code))
+
+
+def error_message_tokens(a):
+    return set(tokenize(" ".join(a["sections"]["Error messages"])))
 
 
 class BM25:
@@ -297,18 +314,23 @@ def search_articles(text, top=3):
             next(r for r in cands if r["kb"] == res["id"])["rerank"] = round(float(res["score"]), 3)
         cands.sort(key=lambda r: (r["rerank"] or 0.0, r["rrf"]), reverse=True)
 
-    # 5. Confidence: reranker score (or vector similarity without it), or an exact error-code hit
+    # 5. Confidence: reranker score (or vector similarity without it), or a specific error code that is
+    #    listed in the article's own "Error messages" section. Any code hit still moves the article up.
     codes = code_tokens(text)
+    strong = {c for c in codes if is_strong_code(c)}
     for r in cands:
         art = get_article(r["kb"])
         art_toks = set(tokenize(article_text(art))) if art else set(tokenize(r["snippet"]))
+        err_toks = error_message_tokens(art) if art else set()
         r["code_match"] = bool(codes) and any(c in art_toks for c in codes)
+        r["strong_code_match"] = any(c in err_toks for c in strong)
         r["score"] = r["rerank"] if r["rerank"] is not None else r["similarity"]
         r["threshold"] = MIN_RERANK if r["rerank"] is not None else MIN_SIMILARITY   # the bar this result was judged on
-        r["confident"] = r["code_match"] or r["score"] >= r["threshold"]
+        r["confident"] = r["strong_code_match"] or r["score"] >= r["threshold"]
         r.pop("_vrank", None), r.pop("_krank", None)
-    # An article containing the exact error code the user typed goes first.
-    cands.sort(key=lambda r: (r["code_match"], r["rerank"] if r["rerank"] is not None else -1, r["rrf"]), reverse=True)
+    # An article listing the exact error code the user typed goes first.
+    cands.sort(key=lambda r: (r["strong_code_match"], r["code_match"],
+                              r["rerank"] if r["rerank"] is not None else -1, r["rrf"]), reverse=True)
     return cands[:top]
 
 
@@ -417,8 +439,12 @@ def build_prompt(question, audience="agent"):
     matches = [m for m in search_articles(question, top=3) if m["confident"]]
     if not matches:
         return None, []
+    # The top two whole articles fit a small model, but a clearly weaker second article only confuses it.
+    if len(matches) > 1 and not matches[1]["strong_code_match"] and \
+            matches[1]["score"] < matches[0]["score"] - SECOND_ARTICLE_MARGIN:
+        matches = matches[:1]
     blocks = []
-    for m in matches[:2]:                                # the top two whole articles fit a small model well
+    for m in matches[:2]:
         a = get_article(m["kb"])
         if not a:
             blocks.append(m["snippet"])
