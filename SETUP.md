@@ -111,6 +111,26 @@ Look at the rerank score of the right article. If real tickets keep landing just
 lower it a little (for example 0.30 to 0.20). If gap questions (like the guest VLAN one) clear it,
 raise it. No rebuild is needed. Restart the server after changing it.
 
+### Measuring instead of guessing
+
+`eval_questions.json` holds 70 labelled test questions: 56 that a KB article covers (headline-style,
+plain-language and bare error codes, including the look-alike pairs such as KB00017/KB00018) and 14 it
+does not (the four known gaps and some off-topic HR questions). With Ollama running and the index built:
+
+```
+python tune_retrieval.py                  # scores current settings and recommends MIN_RERANK
+python tune_retrieval.py --sweep          # also compares FETCH_CHUNKS, RERANK_CANDIDATES, RRF_K
+python tune_retrieval.py --sweep --chunks # also compares chunk sizes (temporary index; yours is untouched)
+```
+
+It writes `tuning_report.md` (a table of every bar, the recommendation, and each question that goes
+wrong) and `tuning_results.csv`. Put the recommended value into `rag_pipeline.py`. Add real ticket text
+to `eval_questions.json` whenever a question goes wrong in a demo, so the next run checks it.
+
+An error code now makes a result confident on its own only when it is specific (letters and digits, or
+joined like `MFA_PROMPT_LOOP`) and listed in that article's "Error messages". Bare numbers such as `429`
+or `365` and plain capital words still move an article up, but must clear the bar.
+
 ### Simple steps for employees
 
 Employees never see the raw KB text. The local LLM rewrites each article into at most 5 short,

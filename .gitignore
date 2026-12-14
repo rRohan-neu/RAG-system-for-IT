@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local RAG files
+Documents/
+Chroma_store/
+kb_articles.json
+.rerank_cache/
+easy_steps_cache.json
+tuning_results.csv
