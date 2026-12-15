@@ -101,7 +101,7 @@ async function refresh(){
     $("status").textContent = "No confident match.";
     $("cards").innerHTML = `<div class="gap"><strong>No KB article covers this yet.</strong><br>
       Troubleshoot and escalate as usual, and record exactly what fixed it in the ticket so it can become a new article after review.
-      ${data.best_unconfident ? `<p class="meta">Closest article (${Math.round(data.best_unconfident.similarity*100)}% match, below the ${Math.round(data.threshold*100)}% bar): ${esc(data.best_unconfident.kb)} ${esc(data.best_unconfident.title)}</p>` : ""}</div>`;
+      ${data.best_unconfident ? `<p class="meta">Closest article (${Math.round(data.best_unconfident.score*100)}% match, below the ${Math.round(data.threshold*100)}% bar): ${esc(data.best_unconfident.kb)} ${esc(data.best_unconfident.title)}</p>` : ""}</div>`;
     if (lastTop) $("change").innerHTML = `<div class="change">The details no longer match ${esc(lastTop)}.</div>`;
     lastTop = null; return;
   }

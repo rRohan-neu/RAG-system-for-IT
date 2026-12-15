@@ -6,6 +6,7 @@ http://localhost:8000              one page with three views: dashboard, agent s
 http://localhost:8000/v1           OpenAI-compatible endpoint; add it to Open WebUI as a connection
 """
 import json
+import re
 import threading
 import time
 import uuid
@@ -17,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
+import interaction_log as ilog
 import rag_pipeline as rag
 from simulator import CATS, KB_CATEGORY, SUGGEST_MIN, sim
 
@@ -26,6 +28,7 @@ MODELS = {"incident-kb-agent": "agent", "incident-kb-employee": "employee", MODE
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    ilog.purge_old()                                                 # keep 90 days of interaction logs
     threading.Thread(target=sim.run_forever, daemon=True).start()   # simulated calls keep flowing
     yield
 
@@ -54,10 +57,14 @@ def ticket_query(t: TicketText) -> str:
 @app.post("/suggest")
 def suggest(t: TicketText):
     """Top KB articles for what the agent has typed so far. Fast: retrieval only, no LLM."""
+    t0 = time.perf_counter()
     matches = safe_search(ticket_query(t), top=3)
     confident = [m for m in matches if m["confident"]]
     possible = None if confident else (matches[0] if matches else None)
-    return {"matches": confident, "possible": possible, "best_unconfident": possible}
+    ilog.log("agent", "suggest" if confident else "no_match", ticket_query(t), kb=[m["kb"] for m in confident],
+             scores=[m["score"] for m in confident], started=t0)
+    return {"matches": confident, "possible": possible, "best_unconfident": possible,
+            "threshold": rag.active_threshold()}
 
 
 @app.get("/kb/{kb_id}")
@@ -82,7 +89,10 @@ def kb_easy_steps(kb_id: str):
 @app.post("/answer")
 def answer(t: TicketText):
     """AI-written steps for the agent, grounded in the matching articles ('Summarize the fix' button)."""
+    t0 = time.perf_counter()
     text, matches = rag.answer(ticket_query(t), audience="agent")
+    ilog.log("agent", "answer" if matches else "no_match_or_safety", ticket_query(t), kb=[m["kb"] for m in matches],
+             model=rag.CHAT_MODEL if matches else None, started=t0)
     return {"answer": text, "sources": [m["kb"] for m in matches]}
 
 
@@ -95,11 +105,26 @@ def safe_search(text, top=3):
         raise HTTPException(503, str(e))
 
 
+# Workaround lines that are for IT staff (other teams, approvals, admin tools), not for employees.
+IT_ONLY = re.compile(r"approv|desktop support|\bsecurity\b(?!\s+(?:warning|questions))|\biam\b|network operations|"
+                     r"application support|\badmin|service owner|application owner|downstream|service desk|"
+                     r"do not request|never give|sync jobs|scheduled jobs|business users|loaner|exclusion|hosts-file", re.I)
+
+
+def employee_workarounds(lines):
+    out = []
+    for w in lines:
+        w = re.sub(r"^(?:have|let) the user\s+|^the user can\s+", "", w.strip(), flags=re.I)
+        if w and not IT_ONLY.search(w):
+            out.append(w[0].upper() + w[1:])
+    return out
+
+
 def employee_view(match):
-    """What an employee may see: the article title and its approved workarounds (not agent-only steps)."""
+    """What an employee may see: the article title and the workarounds they can do themselves."""
     a = rag.get_article(match["kb"]) or {"sections": {}}
     return {"kb": match["kb"], "title": match["title"], "score": match["score"],
-            "workarounds": a["sections"].get("Workarounds if the steps do not work", [])}
+            "workarounds": employee_workarounds(a["sections"].get("Workarounds if the steps do not work", []))}
 
 
 # ---------------------------------------------------------------- dashboard (simulation)
@@ -118,6 +143,9 @@ def state():
 @app.post("/api/control")
 def control(c: Control):
     sim.control(c.action, c.region, c.category, c.speed)
+    if c.action in ("approve_banner", "withdraw_banner"):            # H1 approvals go in the audit log
+        ilog.log("dashboard", "banner_published" if c.action == "approve_banner" else "banner_withdrawn",
+                 office=c.region, approver="incident manager (no login in the prototype)")
     return sim.state()
 
 
@@ -130,6 +158,7 @@ def region_calls(region: str):
 class ChatIn(BaseModel):
     region: str
     message: str = ""
+    conversation_id: str | None = None
 
 
 @app.get("/api/regions/{region}/chat-suggestions")
@@ -140,7 +169,8 @@ def chat_suggestions(region: str):
     if snap is None:
         raise HTTPException(404, f"Unknown region {region}")
     inc = sim.incidents.get(region)
-    key = (snap["level"], snap["lead"], inc and inc["status"])
+    approved = region in sim.banners             # H1: a person must publish the notice before employees see it
+    key = (snap["level"], snap["lead"], inc and inc["status"], approved)
     cached = sim.suggest_cache.get(region)
     fresh = cached and sim.minute - cached["at"] < SUGGEST_MIN
     if fresh and cached["key"] == key:
@@ -159,7 +189,9 @@ def chat_suggestions(region: str):
     fixes = [employee_view(m) for m in safe_search(query, top=3) if m["confident"]] if query else []
 
     notice = None
-    if inc and inc["status"] == "ongoing":
+    if not approved:
+        pass
+    elif inc and inc["status"] == "ongoing":
         notice = {"status": "ongoing", "text": f"Known issue: {inc['cat']} problems in {region} since {inc['started']}. "
                   "The IT team is working on it, so you may not need to wait for an agent. Try the steps below first."}
     elif inc:
@@ -175,14 +207,25 @@ def chat_suggestions(region: str):
 
 @app.post("/api/chat")
 def chat_message(c: ChatIn):
-    matches = [m for m in safe_search(c.message, top=3) if m["confident"]]
-    return {"fixes": [employee_view(m) for m in matches], "not_covered": not matches}
+    t0 = time.perf_counter()
+    q, fixed, notes = rag.check_request(c.message)
+    note = rag.CREDENTIAL_NOTE if "credential_removed" in notes else None
+    if fixed:                                    # sensitive or instruction-only: fixed reply, no articles
+        ilog.log("chat", f"safety:{fixed}", c.message, c.region, started=t0, conversation_id=c.conversation_id, checks=notes)
+        return {"fixes": [], "not_covered": False, "safety": rag.SAFETY_REPLIES[fixed]["employee"], "note": note}
+    matches = [m for m in safe_search(q, top=3) if m["confident"]]
+    ilog.log("chat", "fixes" if matches else "not_covered", c.message, c.region, kb=[m["kb"] for m in matches],
+             scores=[m["score"] for m in matches], started=t0, conversation_id=c.conversation_id, checks=notes)
+    return {"fixes": [employee_view(m) for m in matches], "not_covered": not matches, "note": note}
 
 
 @app.post("/api/chat/explain")
 def chat_explain(c: ChatIn):
     """Plain-language steps for an employee. The audience is set here by the server, not by the browser."""
+    t0 = time.perf_counter()
     text, matches = rag.answer(c.message, audience="employee")
+    ilog.log("chat", "explain" if matches else "no_match_or_safety", c.message, c.region, kb=[m["kb"] for m in matches],
+             model=rag.CHAT_MODEL if matches else None, started=t0, conversation_id=c.conversation_id)
     return {"answer": text, "sources": [m["kb"] for m in matches]}
 
 
@@ -200,6 +243,8 @@ def contact(c: ContactIn):
     category = KB_CATEGORY.get(top[0]["kb"], "Other") if top and top[0]["confident"] else "Other"
     who = c.caller.strip() or ("Employee via chat" if c.source == "chat" else "Ticket from agent screen")
     sim.add_call(c.region, category, c.text.strip()[:160], user=who, source=c.source)
+    ilog.log(c.source, "handoff_to_agent" if c.source == "chat" else "ticket_submitted", c.text, c.region,
+             kb=[top[0]["kb"]] if top and top[0]["confident"] else [], category=category)
     snap = sim.snap["regions"].get(c.region, {})
     return {"category": category, "kb": top[0]["kb"] if top and top[0]["confident"] else None,
             "queue_wait_min": round(2 + snap.get("total", 0) * 0.5)}
@@ -238,6 +283,7 @@ def chat(req: ChatRequest):
     # Open WebUI sends its own housekeeping prompts (chat titles, tags, follow-ups).
     # Answer those with the plain model, without searching the KB.
     housekeeping = question.lstrip().startswith("### Task:")
+    t0 = time.perf_counter()
     audience = MODELS.get(req.model, "agent")
     cid = "chatcmpl-" + uuid.uuid4().hex[:12]
 
@@ -249,6 +295,7 @@ def chat(req: ChatRequest):
             else:
                 for piece in rag.stream_answer(question, audience):
                     yield _chunk(cid, piece)
+                ilog.log("open_webui", "answer_streamed", question, model=rag.CHAT_MODEL, started=t0, audience=audience)
             yield _chunk(cid, finish="stop")
             yield "data: [DONE]\n\n"
         return StreamingResponse(gen(), media_type="text/event-stream")
@@ -257,6 +304,8 @@ def chat(req: ChatRequest):
         text = rag.get_llm().invoke(question).content
     else:
         text, matches = rag.answer(question, audience)
+        ilog.log("open_webui", "answer" if matches else "no_match_or_safety", question, kb=[m["kb"] for m in matches],
+                 model=rag.CHAT_MODEL if matches else None, started=t0, audience=audience)
         if matches:
             text += "\n\nSources: " + ", ".join(f"{m['kb']} {m['title']}" for m in matches)
     return {"id": cid, "object": "chat.completion", "created": int(time.time()), "model": MODEL_ID,
